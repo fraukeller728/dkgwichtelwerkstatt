@@ -679,6 +679,7 @@
     const SUPABASE_URL = 'https://tqtzalbezxxfkbyoctjw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_eqsr3MJv7CuOjN0udIeb1Q_Ga5FCujU';
     const ADMIN_PASSWORD = 'klrwei';
+    const DEFAULT_HEAD_POS = { x: 450, y: 340 };
     // =========================================================================
 
     let supabaseClient = null;
@@ -699,8 +700,8 @@
 
     // Face Transform State (on 900x1200 canvas)
     let faceState = {
-      x: 450,
-      y: 430,
+      x: DEFAULT_HEAD_POS.x,
+      y: DEFAULT_HEAD_POS.y,
       scale: 1.0,
       rotate: 0,
       mirror: false
@@ -822,12 +823,12 @@
         ctx.save();
         ctx.fillStyle = 'rgba(24, 34, 29, 0.08)';
         ctx.beginPath();
-        ctx.ellipse(450, 430, 115, 145, 0, 0, Math.PI * 2);
+        ctx.ellipse(DEFAULT_HEAD_POS.x, DEFAULT_HEAD_POS.y, 115, 145, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = '#5C6660';
         ctx.font = '600 28px "Plus Jakarta Sans", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Dein Gesicht', 450, 438);
+        ctx.fillText('Dein Gesicht', DEFAULT_HEAD_POS.x, DEFAULT_HEAD_POS.y + 8);
         ctx.restore();
       }
 
@@ -902,7 +903,7 @@
     }
 
     function resetFaceTransform() {
-      faceState = { x: 450, y: 430, scale: 1.0, rotate: 0, mirror: false };
+      faceState = { x: DEFAULT_HEAD_POS.x, y: DEFAULT_HEAD_POS.y, scale: 1.0, rotate: 0, mirror: false };
       document.getElementById('rangeScale').value = 1;
       document.getElementById('rangeRotate').value = 0;
       updateTransform();
