@@ -450,7 +450,7 @@
     /* Group Photo Builder */
     .group-layout {
       display: grid;
-      grid-template-columns: 310px 1fr;
+      grid-template-columns: 330px 1fr;
       gap: 24px;
       align-items: start;
     }
@@ -459,6 +459,32 @@
       .group-layout {
         grid-template-columns: 1fr;
       }
+    }
+
+    .group-roster {
+      max-height: 220px;
+      overflow-y: auto;
+      border: 1px solid var(--border-soft);
+      background: var(--bg);
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .roster-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      padding: 6px 8px;
+      font-size: 0.85rem;
+    }
+
+    .roster-row.excluded {
+      opacity: 0.5;
     }
 
     .group-preview-wrap {
@@ -576,15 +602,7 @@
 
         <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
 
-        <span class="step-label">Schritt 2</span>
-        <h2>Wichtel auswählen</h2>
-        <div id="userTemplateGrid" class="template-grid">
-          <div style="grid-column: 1/-1; color: var(--muted); font-size: 0.85rem;">Lade Vorlagen...</div>
-        </div>
-
-        <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
-
-        <span class="step-label">Schritt 3 – Feinjustierung</span>
+        <span class="step-label">Feinjustierung</span>
         <h2>Zoom &amp; Drehung</h2>
         <div id="adjustControls">
           <div class="control-group">
@@ -595,7 +613,7 @@
             <label><span>Drehung</span><span id="valRotate">0°</span></label>
             <input type="range" id="rangeRotate" min="-45" max="45" step="1" value="0" oninput="updateFromSliders()">
           </div>
-          <div style="display: flex; gap: 8px; margin-bottom: 14px;">
+          <div style="display: flex; gap: 8px; margin-bottom: 4px;">
             <button type="button" class="sm" onclick="toggleMirror()">Spiegeln</button>
             <button type="button" class="sm" onclick="resetFaceTransform()">Zurücksetzen</button>
           </div>
@@ -603,7 +621,15 @@
 
         <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
 
-        <span class="step-label">Schritt 4</span>
+        <span class="step-label">Schritt 2</span>
+        <h2>Wichtel auswählen</h2>
+        <div id="userTemplateGrid" class="template-grid">
+          <div style="grid-column: 1/-1; color: var(--muted); font-size: 0.85rem;">Lade Vorlagen...</div>
+        </div>
+
+        <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
+
+        <span class="step-label">Schritt 3</span>
         <h2>Kürzel &amp; Speichern</h2>
         <div class="control-group">
           <label for="inputKuerzel">Dein Kürzel (Pflichtfeld)</label>
@@ -646,7 +672,7 @@
         <div class="group-layout">
           <div class="panel">
             <h3>Kulisse &amp; Layout</h3>
-            <p class="hint-text" style="margin-bottom: 16px;">Ziehe einzelne Wichtel direkt im Bild an ihre Wunschposition.</p>
+            <p class="hint-text" style="margin-bottom: 14px;">Ziehe einzelne Wichtel direkt im Bild an ihre Wunschposition.</p>
 
             <div class="control-group">
               <label for="selectBackdrop">Kulisse / Hintergrund</label>
@@ -672,13 +698,23 @@
             </div>
 
             <div class="control-group">
-              <label><span>Wichtel-Größe</span><span id="valGroupScale">100%</span></label>
-              <input type="range" id="rangeGroupScale" min="0.5" max="1.5" step="0.05" value="1" oninput="layoutGroupItems(true); redrawGroupCanvas();">
+              <label><span>Wichtel-Größe (für viele Wichtel)</span><span id="valGroupScale">45%</span></label>
+              <input type="range" id="rangeGroupScale" min="0.15" max="1.5" step="0.05" value="0.45" oninput="layoutGroupItems(true); redrawGroupCanvas();">
             </div>
 
             <div class="control-group" style="display: flex; align-items: center; gap: 10px;">
               <input type="checkbox" id="chkShowKuerzel" checked onchange="redrawGroupCanvas()" style="width: 18px; height: 18px;">
               <label for="chkShowKuerzel" style="margin: 0; cursor: pointer;">Kürzel unter den Wichteln anzeigen</label>
+            </div>
+
+            <div class="control-group">
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                <label style="margin: 0;"><span>Wichtel im Gruppenbild (<span id="groupActiveCount">0</span>)</span></label>
+                <button type="button" class="sm" onclick="setAllGroupItemsIncluded(true)">Alle</button>
+              </div>
+              <div id="groupRoster" class="group-roster">
+                <div class="hint-text" style="margin: 4px;">Keine Wichtel vorhanden.</div>
+              </div>
             </div>
 
             <div style="display: flex; gap: 8px; margin-bottom: 10px;">
@@ -824,7 +860,7 @@
     };
 
     // Group Photo Builder State
-    let groupItems = []; // { id, kuerzel, img, x, y, drawW, drawH, customMoved }
+    let groupItems = []; // { id, kuerzel, img, x, y, drawW, drawH, included, customMoved }
     let customBackdropImg = null;
     let draggedGroupItem = null;
     let groupDragOffset = { x: 0, y: 0 };
@@ -1767,7 +1803,7 @@
     }
 
     // =========================================================================
-    // ADMIN: GRUPPENBILD (VERSCHIEBBAR + EIGENER HINTERGRUND)
+    // ADMIN: GRUPPENBILD (VERSCHIEBBAR, GRÖSSE FÜR ~50 WICHTEL & AUSWAHL)
     // =========================================================================
     function handleBackdropChange() {
       const val = document.getElementById('selectBackdrop').value;
@@ -1806,6 +1842,7 @@
             y: prev.y,
             drawW: prev.drawW,
             drawH: prev.drawH,
+            included: prev.included !== false,
             customMoved: Boolean(prev.customMoved)
           });
           return;
@@ -1818,8 +1855,9 @@
           img,
           x: 0,
           y: 0,
-          drawW: 200,
-          drawH: 266,
+          drawW: 160,
+          drawH: 213,
+          included: true,
           customMoved: false
         });
         img.onerror = () => res(null);
@@ -1827,7 +1865,58 @@
       })));
 
       groupItems = loaded.filter(Boolean);
+      renderGroupRoster();
       layoutGroupItems(true);
+    }
+
+    function renderGroupRoster() {
+      const roster = document.getElementById('groupRoster');
+      const activeItems = groupItems.filter(it => it.included !== false);
+      document.getElementById('groupActiveCount').textContent = activeItems.length;
+
+      if (groupItems.length === 0) {
+        roster.innerHTML = '<div class="hint-text" style="margin: 4px;">Keine Wichtel vorhanden.</div>';
+        return;
+      }
+
+      roster.innerHTML = '';
+      groupItems.forEach(item => {
+        const isInc = item.included !== false;
+        const row = document.createElement('div');
+        row.className = 'roster-row' + (isInc ? '' : ' excluded');
+
+        const label = document.createElement('span');
+        label.style.fontWeight = '600';
+        label.textContent = item.kuerzel;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'sm' + (isInc ? ' danger' : '');
+        btn.textContent = isInc ? 'Entfernen' : 'Hinzufügen';
+        btn.onclick = () => toggleGroupItemIncluded(item.id);
+
+        row.appendChild(label);
+        row.appendChild(btn);
+        roster.appendChild(row);
+      });
+    }
+
+    function toggleGroupItemIncluded(id) {
+      const target = groupItems.find(it => String(it.id) === String(id));
+      if (!target) return;
+      target.included = target.included === false ? true : false;
+      renderGroupRoster();
+      layoutGroupItems(true);
+      redrawGroupCanvas();
+    }
+
+    function setAllGroupItemsIncluded(included) {
+      groupItems.forEach(it => {
+        it.included = included;
+      });
+      renderGroupRoster();
+      layoutGroupItems(true);
+      redrawGroupCanvas();
     }
 
     function layoutGroupItems(preserveCustomPositions = true) {
@@ -1836,26 +1925,30 @@
       const title = document.getElementById('groupTitleInput').value.trim();
       const userScale = parseFloat(document.getElementById('rangeGroupScale').value);
 
-      const count = groupItems.length;
+      const active = groupItems.filter(it => it.included !== false);
+      const count = active.length;
       if (count === 0) return;
 
-      const rows = count > 7 ? 2 : 1;
-      const perRow = Math.ceil(count / rows);
-      const topOffset = title ? 160 : 80;
-      const usableH = H - topOffset - 70;
+      // Automatische Zeilen-/Spaltenaufteilung für bis zu 50+ Wichtel
+      const cols = Math.max(1, Math.ceil(Math.sqrt(count * (W / (H * 0.78)))));
+      const rows = Math.max(1, Math.ceil(count / cols));
+      const topOffset = title ? 145 : 55;
+      const bottomMargin = 45;
+      const usableH = H - topOffset - bottomMargin;
       const rowH = usableH / rows;
+      const usableW = W - 80;
 
-      groupItems.forEach((item, idx) => {
-        const rowIndex = Math.floor(idx / perRow);
-        const colIndex = idx % perRow;
-        const itemsInThisRow = (rowIndex === rows - 1) ? (count - rowIndex * perRow) : perRow;
+      active.forEach((item, idx) => {
+        const rowIndex = Math.floor(idx / cols);
+        const colIndex = idx % cols;
+        const itemsInThisRow = (rowIndex === rows - 1) ? (count - rowIndex * cols) : cols;
 
-        const slotW = (W - 140) / itemsInThisRow;
-        const centerX = 70 + slotW * (colIndex + 0.5);
+        const slotW = usableW / itemsInThisRow;
+        const centerX = 40 + slotW * (colIndex + 0.5);
         const baseY = topOffset + rowH * (rowIndex + 0.92);
 
-        const maxH = rowH * 0.85 * userScale;
-        const maxW = slotW * 0.95 * userScale;
+        const maxH = rowH * 0.86 * userScale;
+        const maxW = slotW * 0.94 * userScale;
         const scale = Math.min(maxW / item.img.width, maxH / item.img.height);
 
         const oldCenterX = item.x + item.drawW / 2;
@@ -1889,34 +1982,38 @@
 
       if (title) {
         groupCtx.save();
-        groupCtx.font = '700 68px "Fraunces", Georgia, serif';
+        groupCtx.font = '700 62px "Fraunces", Georgia, serif';
         groupCtx.textAlign = 'center';
         const isDarkBg = backdrop === 'forest' || backdrop === 'fireplace' || backdrop === 'custom';
         groupCtx.fillStyle = isDarkBg ? '#FFFDF8' : '#1B4332';
         groupCtx.shadowColor = 'rgba(0,0,0,0.45)';
         groupCtx.shadowBlur = 12;
-        groupCtx.fillText(title, W / 2, 105);
+        groupCtx.fillText(title, W / 2, 92);
         groupCtx.restore();
       }
 
-      groupItems.forEach((item) => {
+      const active = groupItems.filter(it => it.included !== false);
+      const badgeFontSize = Math.max(14, Math.min(24, Math.round(14 + userScale * 10)));
+      const badgeH = Math.max(22, Math.min(34, Math.round(20 + userScale * 14)));
+
+      active.forEach((item) => {
         groupCtx.drawImage(item.img, item.x, item.y, item.drawW, item.drawH);
 
         if (showKuerzel) {
           const centerX = item.x + item.drawW / 2;
           const baseY = item.y + item.drawH;
           groupCtx.save();
-          groupCtx.font = '700 24px "Plus Jakarta Sans", sans-serif';
-          const textW = groupCtx.measureText(item.kuerzel).width + 24;
+          groupCtx.font = `700 ${badgeFontSize}px "Plus Jakarta Sans", sans-serif`;
+          const textW = Math.min(item.drawW + 8, groupCtx.measureText(item.kuerzel).width + 18);
           groupCtx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-          groupCtx.fillRect(centerX - textW / 2, baseY + 6, textW, 34);
+          groupCtx.fillRect(centerX - textW / 2, baseY + 4, textW, badgeH);
           groupCtx.strokeStyle = '#18221D';
           groupCtx.lineWidth = 1.5;
-          groupCtx.strokeRect(centerX - textW / 2, baseY + 6, textW, 34);
+          groupCtx.strokeRect(centerX - textW / 2, baseY + 4, textW, badgeH);
 
           groupCtx.fillStyle = '#18221D';
           groupCtx.textAlign = 'center';
-          groupCtx.fillText(item.kuerzel, centerX, baseY + 30);
+          groupCtx.fillText(item.kuerzel, centerX, baseY + 4 + badgeH * 0.72, textW - 6);
           groupCtx.restore();
         }
       });
@@ -1933,9 +2030,10 @@
 
       const hitTestItem = (pt) => {
         const showKuerzel = document.getElementById('chkShowKuerzel').checked;
-        const badgeExtraH = showKuerzel ? 44 : 0;
+        const badgeExtraH = showKuerzel ? 40 : 0;
         for (let i = groupItems.length - 1; i >= 0; i--) {
           const it = groupItems[i];
+          if (it.included === false) continue;
           if (
             pt.x >= it.x &&
             pt.x <= it.x + it.drawW &&
@@ -1958,7 +2056,6 @@
         hit.customMoved = true;
         groupDragOffset = { x: pt.x - hit.x, y: pt.y - hit.y };
 
-        // Ausgewählten Wichtel nach vorne holen
         groupItems = groupItems.filter(it => it !== hit).concat(hit);
         groupCanvas.classList.add('dragging');
         redrawGroupCanvas();
