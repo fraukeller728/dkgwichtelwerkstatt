@@ -173,7 +173,7 @@
 
     .panel h2 {
       font-size: 1.35rem;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
     }
 
     /* Template Selector */
@@ -335,7 +335,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 6px;
     }
 
     .hint-text {
@@ -473,6 +473,12 @@
       height: auto;
       display: block;
       background: #FFF;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    canvas#groupCanvas.dragging {
+      cursor: grabbing;
     }
 
     /* Modal */
@@ -560,7 +566,25 @@
 
       <!-- Right: Step-by-Step Controls -->
       <div class="panel">
-        <span class="step-label">Anpassen</span>
+        <span class="step-label">Schritt 1 – Direkt loslegen</span>
+        <h2>Gesicht aufnehmen</h2>
+        <div class="btn-row">
+          <button type="button" class="primary" onclick="startCamera()">Kamera starten</button>
+          <button type="button" onclick="document.getElementById('faceUploadInput').click()">Foto wählen</button>
+          <input type="file" id="faceUploadInput" accept="image/*" class="hidden" onchange="handleFaceFile(event)">
+        </div>
+
+        <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
+
+        <span class="step-label">Schritt 2</span>
+        <h2>Wichtel auswählen</h2>
+        <div id="userTemplateGrid" class="template-grid">
+          <div style="grid-column: 1/-1; color: var(--muted); font-size: 0.85rem;">Lade Vorlagen...</div>
+        </div>
+
+        <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
+
+        <span class="step-label">Schritt 3 – Feinjustierung</span>
         <h2>Zoom &amp; Drehung</h2>
         <div id="adjustControls">
           <div class="control-group">
@@ -579,25 +603,7 @@
 
         <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
 
-        <span class="step-label">Schritt 1</span>
-        <h2>Wichtel auswählen</h2>
-        <div id="userTemplateGrid" class="template-grid">
-          <div style="grid-column: 1/-1; color: var(--muted); font-size: 0.85rem;">Lade Vorlagen...</div>
-        </div>
-
-        <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
-
-        <span class="step-label">Schritt 2</span>
-        <h2>Gesicht aufnehmen</h2>
-        <div class="btn-row">
-          <button type="button" class="primary" onclick="startCamera()">Kamera starten</button>
-          <button type="button" onclick="document.getElementById('faceUploadInput').click()">Foto wählen</button>
-          <input type="file" id="faceUploadInput" accept="image/*" class="hidden" onchange="handleFaceFile(event)">
-        </div>
-
-        <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
-
-        <span class="step-label">Schritt 3</span>
+        <span class="step-label">Schritt 4</span>
         <h2>Kürzel &amp; Speichern</h2>
         <div class="control-group">
           <label for="inputKuerzel">Dein Kürzel (Pflichtfeld)</label>
@@ -640,41 +646,53 @@
         <div class="group-layout">
           <div class="panel">
             <h3>Kulisse &amp; Layout</h3>
-            <p class="hint-text" style="margin-bottom: 16px;">Alle gespeicherten Wichtel werden automatisch auf der gewählten Weihnachtskulisse platziert.</p>
+            <p class="hint-text" style="margin-bottom: 16px;">Ziehe einzelne Wichtel direkt im Bild an ihre Wunschposition.</p>
 
             <div class="control-group">
-              <label for="selectBackdrop">Weihnachtliche Kulisse</label>
-              <select id="selectBackdrop" onchange="renderGroupCanvas()">
+              <label for="selectBackdrop">Kulisse / Hintergrund</label>
+              <select id="selectBackdrop" onchange="handleBackdropChange()">
                 <option value="forest">Verschneiter Tannenwald (Nacht)</option>
                 <option value="workshop">Gemütliche Wichtelwerkstatt</option>
                 <option value="fireplace">Kaminzimmer mit Lichterkette</option>
                 <option value="snowday">Winterwunderland am Tag</option>
                 <option value="clean">Klassisch Weiß (Neutral)</option>
+                <option value="custom">Eigenes Hintergrundbild...</option>
               </select>
+            </div>
+
+            <div id="customBgControls" class="control-group hidden">
+              <label for="customBgInput">Eigenes Hintergrundbild wählen</label>
+              <input type="file" id="customBgInput" accept="image/*" onchange="handleCustomBackdropUpload(event)" style="font-size: 0.85rem;">
+              <div id="customBgName" class="hint-text">Kein eigenes Bild ausgewählt.</div>
             </div>
 
             <div class="control-group">
               <label for="groupTitleInput">Überschrift im Bild (optional)</label>
-              <input type="text" id="groupTitleInput" value="Frohe Weihnachten!" oninput="renderGroupCanvas()">
+              <input type="text" id="groupTitleInput" value="Frohe Weihnachten!" oninput="redrawGroupCanvas()">
             </div>
 
             <div class="control-group">
               <label><span>Wichtel-Größe</span><span id="valGroupScale">100%</span></label>
-              <input type="range" id="rangeGroupScale" min="0.5" max="1.5" step="0.05" value="1" oninput="renderGroupCanvas()">
+              <input type="range" id="rangeGroupScale" min="0.5" max="1.5" step="0.05" value="1" oninput="layoutGroupItems(true); redrawGroupCanvas();">
             </div>
 
             <div class="control-group" style="display: flex; align-items: center; gap: 10px;">
-              <input type="checkbox" id="chkShowKuerzel" checked onchange="renderGroupCanvas()" style="width: 18px; height: 18px;">
+              <input type="checkbox" id="chkShowKuerzel" checked onchange="redrawGroupCanvas()" style="width: 18px; height: 18px;">
               <label for="chkShowKuerzel" style="margin: 0; cursor: pointer;">Kürzel unter den Wichteln anzeigen</label>
             </div>
 
-            <button class="primary" style="width: 100%; margin-top: 8px;" onclick="downloadGroupImage()">
+            <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+              <button type="button" class="sm" style="flex: 1;" onclick="layoutGroupItems(false); redrawGroupCanvas();">Layout neu anordnen</button>
+            </div>
+
+            <button class="primary" style="width: 100%; margin-top: 4px;" onclick="downloadGroupImage()">
               Gesamtbild als PNG herunterladen
             </button>
           </div>
 
           <div class="group-preview-wrap">
             <canvas id="groupCanvas" width="1920" height="1080"></canvas>
+            <p class="hint-text" style="color: #D4D4D4; margin-top: 8px;">Tipp: Einzelne Wichtel einfach mit Maus oder Finger packen und verschieben.</p>
           </div>
         </div>
       </div>
@@ -771,7 +789,6 @@
     const SUPABASE_URL = 'https://tqtzalbezxxfkbyoctjw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_eqsr3MJv7CuOjN0udIeb1Q_Ga5FCujU';
     const ADMIN_PASSWORD = 'klrwei';
-    // ear: Ausbuchtung der Ohren in % (0..40), jaw: Kinn-Breite relativ zu rx in % (35..100)
     const DEFAULT_OVAL = { x: 450, y: 340, rx: 85, ry: 135, rot: 0, ear: 18, jaw: 58 };
     // =========================================================================
 
@@ -806,6 +823,12 @@
       mirror: false
     };
 
+    // Group Photo Builder State
+    let groupItems = []; // { id, kuerzel, img, x, y, drawW, drawH, customMoved }
+    let customBackdropImg = null;
+    let draggedGroupItem = null;
+    let groupDragOffset = { x: 0, y: 0 };
+
     let activePointers = new Map();
     let dragStart = { x: 0, y: 0 };
     let pinchStart = { dist: 0, angle: 0, scale: 1, rotate: 0 };
@@ -814,10 +837,13 @@
     const ctx = editorCanvas.getContext('2d');
     const calibCanvas = document.getElementById('calibCanvas');
     const calibCtx = calibCanvas.getContext('2d');
+    const groupCanvas = document.getElementById('groupCanvas');
+    const groupCtx = groupCanvas.getContext('2d');
 
     window.addEventListener('DOMContentLoaded', () => {
       setupCanvasGestures();
       setupCalibDrag();
+      setupGroupCanvasDrag();
       drawEditor({ includeGuides: true });
       if (supabaseClient) {
         loadAllData();
@@ -846,7 +872,6 @@
       return { ...DEFAULT_OVAL };
     }
 
-    // Organische Kopfform mit Ohren-Ausbuchtungen und anpassbarem, schmalerem Kinn
     function traceHeadPath(targetCtx, rx, ry, earPercent = 18, jawPercent = 58) {
       const earBulge = rx * (1 + Math.max(0, earPercent) / 100);
       const jawRatio = Math.max(0.35, Math.min(1.0, jawPercent / 100));
@@ -856,10 +881,8 @@
       const bottomY = ry;
 
       targetCtx.beginPath();
-      // Start oben mittig (Scheitel)
       targetCtx.moveTo(0, topY);
 
-      // Rechte Seite: Stirn -> rechtes Ohr -> Wange/Kiefer -> schmaleres Kinn
       targetCtx.bezierCurveTo(
         rx * 0.72, topY,
         rx * 1.02, -ry * 0.35,
@@ -880,7 +903,6 @@
         -chinTipWidth, bottomY * 0.99
       );
 
-      // Linke Seite: Kinn -> Kiefer/Wange -> linkes Ohr -> Stirn -> Scheitel
       targetCtx.bezierCurveTo(
         -jawWidth * 0.72, bottomY * 0.98,
         -jawWidth * 1.08, ry * 0.72,
@@ -941,11 +963,15 @@
         creations = crData;
         renderAdminCreations();
         document.getElementById('countCreations').textContent = creations.length;
+        await prepareGroupItems();
+        if (!document.getElementById('adminTabGroup').classList.contains('hidden')) {
+          redrawGroupCanvas();
+        }
       }
     }
 
     // =========================================================================
-    // VORLAGEN-AUSWAHL & EDITOR CANVAS (GESICHT HINTER DER VORLAGE)
+    // VORLAGEN-AUSWAHL & EDITOR CANVAS
     // =========================================================================
     function renderUserTemplates() {
       const grid = document.getElementById('userTemplateGrid');
@@ -987,7 +1013,6 @@
       const cy = oval.y;
       const ovalRad = (oval.rot * Math.PI) / 180;
 
-      // EBENE 1 (HINTEN): Gesicht in der Kopfform zeichnen
       if (faceImgObj) {
         ctx.save();
         ctx.translate(cx, cy);
@@ -1037,7 +1062,6 @@
         ctx.restore();
       }
 
-      // EBENE 2 (VORNE): Transparente Wichtel-Vorlage über das Gesicht legen
       if (templateImgObj) {
         const scale = Math.min(
           (editorCanvas.width * 0.92) / templateImgObj.width,
@@ -1050,7 +1074,6 @@
         ctx.drawImage(templateImgObj, x, y, w, h);
       }
 
-      // EBENE 3 (NUR VORSCHAU): Feine gestrichelte Kopfkontur zur Orientierung
       if (includeGuides && faceImgObj) {
         ctx.save();
         ctx.translate(cx, cy);
@@ -1234,7 +1257,7 @@
     }
 
     // =========================================================================
-    // FERTIGEN WICHTEL SPEICHERN (OHNE VORSCHAU-HILFSLINIEN)
+    // FERTIGEN WICHTEL SPEICHERN
     // =========================================================================
     async function saveCreation() {
       if (!supabaseClient) {
@@ -1331,13 +1354,14 @@
       document.getElementById('btnModeAdmin').classList.toggle('primary', view === 'admin');
     }
 
-    function switchAdminTab(tab) {
+    async function switchAdminTab(tab) {
       ['creations', 'group', 'templates'].forEach(t => {
         document.getElementById('adminTab' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== tab);
         document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('active', t === tab);
       });
       if (tab === 'group') {
-        renderGroupCanvas();
+        await prepareGroupItems();
+        redrawGroupCanvas();
       }
     }
 
@@ -1743,45 +1767,77 @@
     }
 
     // =========================================================================
-    // ADMIN: GRUPPENBILD MIT WEIHNACHTSKULISSEN
+    // ADMIN: GRUPPENBILD (VERSCHIEBBAR + EIGENER HINTERGRUND)
     // =========================================================================
-    async function renderGroupCanvas() {
-      const canvas = document.getElementById('groupCanvas');
-      const gCtx = canvas.getContext('2d');
-      const W = canvas.width;
-      const H = canvas.height;
-      const backdrop = document.getElementById('selectBackdrop').value;
-      const title = document.getElementById('groupTitleInput').value.trim();
-      const userScale = parseFloat(document.getElementById('rangeGroupScale').value);
-      const showKuerzel = document.getElementById('chkShowKuerzel').checked;
+    function handleBackdropChange() {
+      const val = document.getElementById('selectBackdrop').value;
+      const customBox = document.getElementById('customBgControls');
+      customBox.classList.toggle('hidden', val !== 'custom');
+      redrawGroupCanvas();
+    }
 
-      document.getElementById('valGroupScale').textContent = Math.round(userScale * 100) + '%';
+    function handleCustomBackdropUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          customBackdropImg = img;
+          document.getElementById('customBgName').textContent = file.name;
+          redrawGroupCanvas();
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
 
-      drawBackdrop(gCtx, W, H, backdrop);
+    async function prepareGroupItems() {
+      const existingById = new Map(groupItems.map(it => [String(it.id), it]));
 
-      if (title) {
-        gCtx.save();
-        gCtx.font = '700 68px "Fraunces", Georgia, serif';
-        gCtx.textAlign = 'center';
-        gCtx.fillStyle = (backdrop === 'forest' || backdrop === 'fireplace') ? '#FFFDF8' : '#1B4332';
-        gCtx.shadowColor = 'rgba(0,0,0,0.35)';
-        gCtx.shadowBlur = 12;
-        gCtx.fillText(title, W / 2, 105);
-        gCtx.restore();
-      }
-
-      if (creations.length === 0) return;
-
-      const loadedImgs = await Promise.all(creations.map(cr => new Promise(res => {
+      const loaded = await Promise.all(creations.map(cr => new Promise(res => {
+        const prev = existingById.get(String(cr.id));
+        if (prev && prev.img && prev.img.complete && prev.img.naturalWidth > 0) {
+          res({
+            id: cr.id,
+            kuerzel: cr.kuerzel,
+            img: prev.img,
+            x: prev.x,
+            y: prev.y,
+            drawW: prev.drawW,
+            drawH: prev.drawH,
+            customMoved: Boolean(prev.customMoved)
+          });
+          return;
+        }
         const img = new Image();
         img.crossOrigin = 'anonymous';
-        img.onload = () => res({ img, kuerzel: cr.kuerzel });
+        img.onload = () => res({
+          id: cr.id,
+          kuerzel: cr.kuerzel,
+          img,
+          x: 0,
+          y: 0,
+          drawW: 200,
+          drawH: 266,
+          customMoved: false
+        });
         img.onerror = () => res(null);
         img.src = cr.image_url;
       })));
 
-      const valid = loadedImgs.filter(Boolean);
-      const count = valid.length;
+      groupItems = loaded.filter(Boolean);
+      layoutGroupItems(true);
+    }
+
+    function layoutGroupItems(preserveCustomPositions = true) {
+      const W = groupCanvas.width;
+      const H = groupCanvas.height;
+      const title = document.getElementById('groupTitleInput').value.trim();
+      const userScale = parseFloat(document.getElementById('rangeGroupScale').value);
+
+      const count = groupItems.length;
+      if (count === 0) return;
 
       const rows = count > 7 ? 2 : 1;
       const perRow = Math.ceil(count / rows);
@@ -1789,7 +1845,7 @@
       const usableH = H - topOffset - 70;
       const rowH = usableH / rows;
 
-      valid.forEach((item, idx) => {
+      groupItems.forEach((item, idx) => {
         const rowIndex = Math.floor(idx / perRow);
         const colIndex = idx % perRow;
         const itemsInThisRow = (rowIndex === rows - 1) ? (count - rowIndex * perRow) : perRow;
@@ -1802,32 +1858,151 @@
         const maxW = slotW * 0.95 * userScale;
         const scale = Math.min(maxW / item.img.width, maxH / item.img.height);
 
-        const drawW = item.img.width * scale;
-        const drawH = item.img.height * scale;
+        const oldCenterX = item.x + item.drawW / 2;
+        const oldBaseY = item.y + item.drawH;
 
-        gCtx.drawImage(item.img, centerX - drawW / 2, baseY - drawH, drawW, drawH);
+        item.drawW = item.img.width * scale;
+        item.drawH = item.img.height * scale;
 
-        if (showKuerzel) {
-          gCtx.save();
-          gCtx.font = '700 24px "Plus Jakarta Sans", sans-serif';
-          const textW = gCtx.measureText(item.kuerzel).width + 24;
-          gCtx.fillStyle = 'rgba(255, 255, 255, 0.92)';
-          gCtx.fillRect(centerX - textW / 2, baseY + 6, textW, 34);
-          gCtx.strokeStyle = '#18221D';
-          gCtx.lineWidth = 1.5;
-          gCtx.strokeRect(centerX - textW / 2, baseY + 6, textW, 34);
-
-          gCtx.fillStyle = '#18221D';
-          gCtx.textAlign = 'center';
-          gCtx.fillText(item.kuerzel, centerX, baseY + 30);
-          gCtx.restore();
+        if (!preserveCustomPositions || !item.customMoved) {
+          item.x = centerX - item.drawW / 2;
+          item.y = baseY - item.drawH;
+          item.customMoved = false;
+        } else {
+          item.x = oldCenterX - item.drawW / 2;
+          item.y = oldBaseY - item.drawH;
         }
       });
     }
 
+    function redrawGroupCanvas() {
+      const W = groupCanvas.width;
+      const H = groupCanvas.height;
+      const backdrop = document.getElementById('selectBackdrop').value;
+      const title = document.getElementById('groupTitleInput').value.trim();
+      const userScale = parseFloat(document.getElementById('rangeGroupScale').value);
+      const showKuerzel = document.getElementById('chkShowKuerzel').checked;
+
+      document.getElementById('valGroupScale').textContent = Math.round(userScale * 100) + '%';
+
+      drawBackdrop(groupCtx, W, H, backdrop);
+
+      if (title) {
+        groupCtx.save();
+        groupCtx.font = '700 68px "Fraunces", Georgia, serif';
+        groupCtx.textAlign = 'center';
+        const isDarkBg = backdrop === 'forest' || backdrop === 'fireplace' || backdrop === 'custom';
+        groupCtx.fillStyle = isDarkBg ? '#FFFDF8' : '#1B4332';
+        groupCtx.shadowColor = 'rgba(0,0,0,0.45)';
+        groupCtx.shadowBlur = 12;
+        groupCtx.fillText(title, W / 2, 105);
+        groupCtx.restore();
+      }
+
+      groupItems.forEach((item) => {
+        groupCtx.drawImage(item.img, item.x, item.y, item.drawW, item.drawH);
+
+        if (showKuerzel) {
+          const centerX = item.x + item.drawW / 2;
+          const baseY = item.y + item.drawH;
+          groupCtx.save();
+          groupCtx.font = '700 24px "Plus Jakarta Sans", sans-serif';
+          const textW = groupCtx.measureText(item.kuerzel).width + 24;
+          groupCtx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+          groupCtx.fillRect(centerX - textW / 2, baseY + 6, textW, 34);
+          groupCtx.strokeStyle = '#18221D';
+          groupCtx.lineWidth = 1.5;
+          groupCtx.strokeRect(centerX - textW / 2, baseY + 6, textW, 34);
+
+          groupCtx.fillStyle = '#18221D';
+          groupCtx.textAlign = 'center';
+          groupCtx.fillText(item.kuerzel, centerX, baseY + 30);
+          groupCtx.restore();
+        }
+      });
+    }
+
+    function setupGroupCanvasDrag() {
+      const toGroupCoord = (e) => {
+        const rect = groupCanvas.getBoundingClientRect();
+        return {
+          x: ((e.clientX - rect.left) / rect.width) * groupCanvas.width,
+          y: ((e.clientY - rect.top) / rect.height) * groupCanvas.height
+        };
+      };
+
+      const hitTestItem = (pt) => {
+        const showKuerzel = document.getElementById('chkShowKuerzel').checked;
+        const badgeExtraH = showKuerzel ? 44 : 0;
+        for (let i = groupItems.length - 1; i >= 0; i--) {
+          const it = groupItems[i];
+          if (
+            pt.x >= it.x &&
+            pt.x <= it.x + it.drawW &&
+            pt.y >= it.y &&
+            pt.y <= it.y + it.drawH + badgeExtraH
+          ) {
+            return it;
+          }
+        }
+        return null;
+      };
+
+      groupCanvas.addEventListener('pointerdown', (e) => {
+        const pt = toGroupCoord(e);
+        const hit = hitTestItem(pt);
+        if (!hit) return;
+
+        groupCanvas.setPointerCapture(e.pointerId);
+        draggedGroupItem = hit;
+        hit.customMoved = true;
+        groupDragOffset = { x: pt.x - hit.x, y: pt.y - hit.y };
+
+        // Ausgewählten Wichtel nach vorne holen
+        groupItems = groupItems.filter(it => it !== hit).concat(hit);
+        groupCanvas.classList.add('dragging');
+        redrawGroupCanvas();
+      });
+
+      groupCanvas.addEventListener('pointermove', (e) => {
+        if (!draggedGroupItem) return;
+        e.preventDefault();
+        const pt = toGroupCoord(e);
+        draggedGroupItem.x = Math.max(-draggedGroupItem.drawW * 0.4, Math.min(groupCanvas.width - draggedGroupItem.drawW * 0.6, pt.x - groupDragOffset.x));
+        draggedGroupItem.y = Math.max(-40, Math.min(groupCanvas.height - draggedGroupItem.drawH * 0.5, pt.y - groupDragOffset.y));
+        redrawGroupCanvas();
+      });
+
+      const releaseGroupDrag = () => {
+        if (draggedGroupItem) {
+          draggedGroupItem = null;
+          groupCanvas.classList.remove('dragging');
+        }
+      };
+
+      groupCanvas.addEventListener('pointerup', releaseGroupDrag);
+      groupCanvas.addEventListener('pointercancel', releaseGroupDrag);
+    }
+
     function drawBackdrop(gCtx, W, H, type) {
       gCtx.save();
-      if (type === 'clean') {
+      if (type === 'custom' && customBackdropImg) {
+        const imgRatio = customBackdropImg.width / customBackdropImg.height;
+        const canvasRatio = W / H;
+        let drawW, drawH, drawX, drawY;
+        if (imgRatio > canvasRatio) {
+          drawH = H;
+          drawW = H * imgRatio;
+          drawX = (W - drawW) / 2;
+          drawY = 0;
+        } else {
+          drawW = W;
+          drawH = W / imgRatio;
+          drawX = 0;
+          drawY = (H - drawH) / 2;
+        }
+        gCtx.drawImage(customBackdropImg, drawX, drawY, drawW, drawH);
+      } else if (type === 'clean') {
         gCtx.fillStyle = '#FFFFFF';
         gCtx.fillRect(0, 0, W, H);
       } else if (type === 'forest') {
