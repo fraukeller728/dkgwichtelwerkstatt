@@ -697,12 +697,12 @@
 
         <div id="adminTemplatesGrid" class="admin-grid"></div>
 
-        <!-- Individuelle Kopfform-Kalibrierung (inkl. Ohren-Ausbuchtungen) -->
+        <!-- Individuelle Kopfform-Kalibrierung (inkl. Ohren-Ausbuchtungen & Kinn-Breite) -->
         <div id="calibPanel" class="panel calibration-box hidden">
           <div>
             <span class="step-label">Passgenauigkeit</span>
             <h3 id="calibTitle">Kopfform für Vorlage ausrichten</h3>
-            <p class="hint-text" style="margin-bottom: 12px;">Ziehe die Kopfform mit Ausbuchtungen für die Ohren über den Kopf der Vorlage und passe Größe sowie Drehung an.</p>
+            <p class="hint-text" style="margin-bottom: 12px;">Ziehe die Kopfform über den Kopf der Vorlage und passe Breite, Kinn, Ohren sowie Drehung an.</p>
             <div class="calib-stage" id="calibStage">
               <canvas id="calibCanvas" width="900" height="1200"></canvas>
             </div>
@@ -716,6 +716,10 @@
             <div class="control-group">
               <label><span>Kopf-Höhe (ry)</span><span id="valCalibRy">135 px</span></label>
               <input type="range" id="rangeCalibRy" min="45" max="320" step="1" value="135" oninput="updateCalibFromSliders()">
+            </div>
+            <div class="control-group">
+              <label><span>Kinn-Breite</span><span id="valCalibJaw">58%</span></label>
+              <input type="range" id="rangeCalibJaw" min="35" max="100" step="1" value="58" oninput="updateCalibFromSliders()">
             </div>
             <div class="control-group">
               <label><span>Ohren-Ausbuchtung</span><span id="valCalibEar">18%</span></label>
@@ -767,8 +771,8 @@
     const SUPABASE_URL = 'https://tqtzalbezxxfkbyoctjw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_eqsr3MJv7CuOjN0udIeb1Q_Ga5FCujU';
     const ADMIN_PASSWORD = 'klrwei';
-    // ear: Ausbuchtung der Ohren in Prozent (0..40 -> 0.0..0.40)
-    const DEFAULT_OVAL = { x: 450, y: 340, rx: 85, ry: 135, rot: 0, ear: 18 };
+    // ear: Ausbuchtung der Ohren in % (0..40), jaw: Kinn-Breite relativ zu rx in % (35..100)
+    const DEFAULT_OVAL = { x: 450, y: 340, rx: 85, ry: 135, rot: 0, ear: 18, jaw: 58 };
     // =========================================================================
 
     let supabaseClient = null;
@@ -835,16 +839,19 @@
           rx: Number(tpl.oval_config.rx) || DEFAULT_OVAL.rx,
           ry: Number(tpl.oval_config.ry) || DEFAULT_OVAL.ry,
           rot: Number(tpl.oval_config.rot) || 0,
-          ear: tpl.oval_config.ear !== undefined ? Number(tpl.oval_config.ear) : DEFAULT_OVAL.ear
+          ear: tpl.oval_config.ear !== undefined ? Number(tpl.oval_config.ear) : DEFAULT_OVAL.ear,
+          jaw: tpl.oval_config.jaw !== undefined ? Number(tpl.oval_config.jaw) : DEFAULT_OVAL.jaw
         };
       }
       return { ...DEFAULT_OVAL };
     }
 
-    // Organische Kopfform mit Ausbuchtungen links & rechts für die Ohren
-    function traceHeadPath(targetCtx, rx, ry, earPercent = 18) {
+    // Organische Kopfform mit Ohren-Ausbuchtungen und anpassbarem, schmalerem Kinn
+    function traceHeadPath(targetCtx, rx, ry, earPercent = 18, jawPercent = 58) {
       const earBulge = rx * (1 + Math.max(0, earPercent) / 100);
-      const jawRx = rx * 0.78;
+      const jawRatio = Math.max(0.35, Math.min(1.0, jawPercent / 100));
+      const jawWidth = rx * jawRatio;
+      const chinTipWidth = jawWidth * 0.28;
       const topY = -ry;
       const bottomY = ry;
 
@@ -852,36 +859,37 @@
       // Start oben mittig (Scheitel)
       targetCtx.moveTo(0, topY);
 
-      // Rechte Seite: Stirn -> rechtes Ohr (Ausbuchtung) -> Kiefer -> Kinn
+      // Rechte Seite: Stirn -> rechtes Ohr -> Wange/Kiefer -> schmaleres Kinn
       targetCtx.bezierCurveTo(
         rx * 0.72, topY,
         rx * 1.02, -ry * 0.35,
-        rx * 0.98, -ry * 0.04
+        rx * 0.96, -ry * 0.04
       );
-      // Rechtes Ohr nach außen wölben
       targetCtx.bezierCurveTo(
         earBulge * 1.06, -ry * 0.02,
         earBulge * 1.06, ry * 0.28,
-        rx * 0.92, ry * 0.30
+        rx * 0.88, ry * 0.30
       );
-      // Von unterhalb des Ohrs weich zum schmaleren Kinn ziehen
       targetCtx.bezierCurveTo(
-        jawRx * 1.15, ry * 0.72,
-        jawRx * 0.65, bottomY * 1.02,
-        0, bottomY
+        jawWidth * 1.08, ry * 0.72,
+        jawWidth * 0.72, bottomY * 0.98,
+        chinTipWidth, bottomY * 0.99
+      );
+      targetCtx.quadraticCurveTo(
+        0, bottomY * 1.03,
+        -chinTipWidth, bottomY * 0.99
       );
 
-      // Linke Seite: Kinn -> Kiefer -> linkes Ohr (Ausbuchtung) -> Stirn -> Scheitel
+      // Linke Seite: Kinn -> Kiefer/Wange -> linkes Ohr -> Stirn -> Scheitel
       targetCtx.bezierCurveTo(
-        -jawRx * 0.65, bottomY * 1.02,
-        -jawRx * 1.15, ry * 0.72,
-        -rx * 0.92, ry * 0.30
+        -jawWidth * 0.72, bottomY * 0.98,
+        -jawWidth * 1.08, ry * 0.72,
+        -rx * 0.88, ry * 0.30
       );
-      // Linkes Ohr nach außen wölben
       targetCtx.bezierCurveTo(
         -earBulge * 1.06, ry * 0.28,
         -earBulge * 1.06, -ry * 0.02,
-        -rx * 0.98, -ry * 0.04
+        -rx * 0.96, -ry * 0.04
       );
       targetCtx.bezierCurveTo(
         -rx * 1.02, -ry * 0.35,
@@ -979,13 +987,13 @@
       const cy = oval.y;
       const ovalRad = (oval.rot * Math.PI) / 180;
 
-      // EBENE 1 (HINTEN): Gesicht in der Kopfform (mit Ohren-Ausbuchtung) zeichnen
+      // EBENE 1 (HINTEN): Gesicht in der Kopfform zeichnen
       if (faceImgObj) {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(ovalRad);
 
-        traceHeadPath(ctx, oval.rx, oval.ry, oval.ear);
+        traceHeadPath(ctx, oval.rx, oval.ry, oval.ear, oval.jaw);
         ctx.clip();
 
         ctx.translate(faceState.offsetX, faceState.offsetY);
@@ -1013,7 +1021,7 @@
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(ovalRad);
-        traceHeadPath(ctx, oval.rx, oval.ry, oval.ear);
+        traceHeadPath(ctx, oval.rx, oval.ry, oval.ear, oval.jaw);
         ctx.fillStyle = 'rgba(24, 34, 29, 0.08)';
         ctx.strokeStyle = 'rgba(24, 34, 29, 0.45)';
         ctx.lineWidth = 2.5;
@@ -1047,7 +1055,7 @@
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(ovalRad);
-        traceHeadPath(ctx, oval.rx, oval.ry, oval.ear);
+        traceHeadPath(ctx, oval.rx, oval.ry, oval.ear, oval.jaw);
         ctx.strokeStyle = 'rgba(27, 67, 50, 0.35)';
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 6]);
@@ -1562,12 +1570,14 @@
     function syncCalibSliders() {
       document.getElementById('rangeCalibRx').value = calibOval.rx;
       document.getElementById('rangeCalibRy').value = calibOval.ry;
+      document.getElementById('rangeCalibJaw').value = calibOval.jaw;
       document.getElementById('rangeCalibEar').value = calibOval.ear;
       document.getElementById('rangeCalibRot').value = calibOval.rot;
       document.getElementById('rangeCalibX').value = calibOval.x;
       document.getElementById('rangeCalibY').value = calibOval.y;
       document.getElementById('valCalibRx').textContent = calibOval.rx + ' px';
       document.getElementById('valCalibRy').textContent = calibOval.ry + ' px';
+      document.getElementById('valCalibJaw').textContent = calibOval.jaw + '%';
       document.getElementById('valCalibEar').textContent = calibOval.ear + '%';
       document.getElementById('valCalibRot').textContent = calibOval.rot + '°';
       document.getElementById('valCalibX').textContent = calibOval.x;
@@ -1577,6 +1587,7 @@
     function updateCalibFromSliders() {
       calibOval.rx = parseInt(document.getElementById('rangeCalibRx').value, 10);
       calibOval.ry = parseInt(document.getElementById('rangeCalibRy').value, 10);
+      calibOval.jaw = parseInt(document.getElementById('rangeCalibJaw').value, 10);
       calibOval.ear = parseInt(document.getElementById('rangeCalibEar').value, 10);
       calibOval.rot = parseInt(document.getElementById('rangeCalibRot').value, 10);
       calibOval.x = parseInt(document.getElementById('rangeCalibX').value, 10);
@@ -1610,7 +1621,7 @@
       calibCtx.translate(calibOval.x, calibOval.y);
       calibCtx.rotate((calibOval.rot * Math.PI) / 180);
 
-      traceHeadPath(calibCtx, calibOval.rx, calibOval.ry, calibOval.ear);
+      traceHeadPath(calibCtx, calibOval.rx, calibOval.ry, calibOval.ear, calibOval.jaw);
       calibCtx.fillStyle = 'rgba(158, 42, 43, 0.18)';
       calibCtx.strokeStyle = '#9E2A2B';
       calibCtx.lineWidth = 4;
