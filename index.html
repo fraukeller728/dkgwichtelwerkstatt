@@ -409,7 +409,7 @@
       gap: 6px;
     }
 
-    /* Oval Calibration Box in Admin */
+    /* Head Shape Calibration Box in Admin */
     .calibration-box {
       display: grid;
       grid-template-columns: 320px 1fr;
@@ -555,7 +555,7 @@
             </div>
           </div>
         </div>
-        <p class="hint-text">Gesicht liegt hinter der Vorlage · 1 Finger: schieben · 2 Finger: zoomen &amp; drehen.</p>
+        <p class="hint-text">Kopfform mit Ohren liegt hinter der Vorlage · 1 Finger: schieben · 2 Finger: zoomen &amp; drehen.</p>
       </div>
 
       <!-- Right: Step-by-Step Controls -->
@@ -679,7 +679,7 @@
         </div>
       </div>
 
-      <!-- Tab 3: Templates Upload, Oval Calibration & Auto-Cutout -->
+      <!-- Tab 3: Templates Upload, Head Shape Calibration & Auto-Cutout -->
       <div id="adminTabTemplates" class="hidden">
         <div class="panel" style="margin-bottom: 24px;">
           <h3>Neue Wichtel-Vorlagen hochladen</h3>
@@ -697,12 +697,12 @@
 
         <div id="adminTemplatesGrid" class="admin-grid"></div>
 
-        <!-- Individueller Oval-Kalibrierer für die ausgewählte Vorlage -->
+        <!-- Individuelle Kopfform-Kalibrierung (inkl. Ohren-Ausbuchtungen) -->
         <div id="calibPanel" class="panel calibration-box hidden">
           <div>
             <span class="step-label">Passgenauigkeit</span>
-            <h3 id="calibTitle">Oval für Vorlage ausrichten</h3>
-            <p class="hint-text" style="margin-bottom: 12px;">Ziehe das Oval direkt über den Gesichtsausschnitt der Vorlage und passe Breite, Höhe sowie Drehung an.</p>
+            <h3 id="calibTitle">Kopfform für Vorlage ausrichten</h3>
+            <p class="hint-text" style="margin-bottom: 12px;">Ziehe die Kopfform mit Ausbuchtungen für die Ohren über den Kopf der Vorlage und passe Größe sowie Drehung an.</p>
             <div class="calib-stage" id="calibStage">
               <canvas id="calibCanvas" width="900" height="1200"></canvas>
             </div>
@@ -710,15 +710,19 @@
 
           <div>
             <div class="control-group">
-              <label><span>Oval-Breite (rx)</span><span id="valCalibRx">85 px</span></label>
+              <label><span>Kopf-Breite (rx)</span><span id="valCalibRx">85 px</span></label>
               <input type="range" id="rangeCalibRx" min="35" max="240" step="1" value="85" oninput="updateCalibFromSliders()">
             </div>
             <div class="control-group">
-              <label><span>Oval-Höhe (ry)</span><span id="valCalibRy">135 px</span></label>
+              <label><span>Kopf-Höhe (ry)</span><span id="valCalibRy">135 px</span></label>
               <input type="range" id="rangeCalibRy" min="45" max="320" step="1" value="135" oninput="updateCalibFromSliders()">
             </div>
             <div class="control-group">
-              <label><span>Oval-Drehung</span><span id="valCalibRot">0°</span></label>
+              <label><span>Ohren-Ausbuchtung</span><span id="valCalibEar">18%</span></label>
+              <input type="range" id="rangeCalibEar" min="0" max="40" step="1" value="18" oninput="updateCalibFromSliders()">
+            </div>
+            <div class="control-group">
+              <label><span>Kopfform-Drehung</span><span id="valCalibRot">0°</span></label>
               <input type="range" id="rangeCalibRot" min="-45" max="45" step="1" value="0" oninput="updateCalibFromSliders()">
             </div>
             <div class="control-group">
@@ -730,8 +734,8 @@
               <input type="range" id="rangeCalibY" min="100" max="1000" step="1" value="340" oninput="updateCalibFromSliders()">
             </div>
             <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px;">
-              <button class="primary" onclick="saveTemplateOval()">Oval für Vorlage speichern</button>
-              <button onclick="resetCalibOval()">Standard-Oval</button>
+              <button class="primary" onclick="saveTemplateOval()">Kopfform speichern</button>
+              <button onclick="resetCalibOval()">Standardform</button>
               <button onclick="closeCalibPanel()">Schließen</button>
             </div>
           </div>
@@ -763,7 +767,8 @@
     const SUPABASE_URL = 'https://tqtzalbezxxfkbyoctjw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_eqsr3MJv7CuOjN0udIeb1Q_Ga5FCujU';
     const ADMIN_PASSWORD = 'klrwei';
-    const DEFAULT_OVAL = { x: 450, y: 340, rx: 85, ry: 135, rot: 0 };
+    // ear: Ausbuchtung der Ohren in Prozent (0..40 -> 0.0..0.40)
+    const DEFAULT_OVAL = { x: 450, y: 340, rx: 85, ry: 135, rot: 0, ear: 18 };
     // =========================================================================
 
     let supabaseClient = null;
@@ -788,7 +793,7 @@
     let isCalibDragging = false;
     let calibDragOffset = { x: 0, y: 0 };
 
-    // Face State inside active template oval
+    // Face State inside active template head shape
     let faceState = {
       offsetX: 0,
       offsetY: 0,
@@ -829,10 +834,62 @@
           y: Number(tpl.oval_config.y) || DEFAULT_OVAL.y,
           rx: Number(tpl.oval_config.rx) || DEFAULT_OVAL.rx,
           ry: Number(tpl.oval_config.ry) || DEFAULT_OVAL.ry,
-          rot: Number(tpl.oval_config.rot) || 0
+          rot: Number(tpl.oval_config.rot) || 0,
+          ear: tpl.oval_config.ear !== undefined ? Number(tpl.oval_config.ear) : DEFAULT_OVAL.ear
         };
       }
       return { ...DEFAULT_OVAL };
+    }
+
+    // Organische Kopfform mit Ausbuchtungen links & rechts für die Ohren
+    function traceHeadPath(targetCtx, rx, ry, earPercent = 18) {
+      const earBulge = rx * (1 + Math.max(0, earPercent) / 100);
+      const jawRx = rx * 0.78;
+      const topY = -ry;
+      const bottomY = ry;
+
+      targetCtx.beginPath();
+      // Start oben mittig (Scheitel)
+      targetCtx.moveTo(0, topY);
+
+      // Rechte Seite: Stirn -> rechtes Ohr (Ausbuchtung) -> Kiefer -> Kinn
+      targetCtx.bezierCurveTo(
+        rx * 0.72, topY,
+        rx * 1.02, -ry * 0.35,
+        rx * 0.98, -ry * 0.04
+      );
+      // Rechtes Ohr nach außen wölben
+      targetCtx.bezierCurveTo(
+        earBulge * 1.06, -ry * 0.02,
+        earBulge * 1.06, ry * 0.28,
+        rx * 0.92, ry * 0.30
+      );
+      // Von unterhalb des Ohrs weich zum schmaleren Kinn ziehen
+      targetCtx.bezierCurveTo(
+        jawRx * 1.15, ry * 0.72,
+        jawRx * 0.65, bottomY * 1.02,
+        0, bottomY
+      );
+
+      // Linke Seite: Kinn -> Kiefer -> linkes Ohr (Ausbuchtung) -> Stirn -> Scheitel
+      targetCtx.bezierCurveTo(
+        -jawRx * 0.65, bottomY * 1.02,
+        -jawRx * 1.15, ry * 0.72,
+        -rx * 0.92, ry * 0.30
+      );
+      // Linkes Ohr nach außen wölben
+      targetCtx.bezierCurveTo(
+        -earBulge * 1.06, ry * 0.28,
+        -earBulge * 1.06, -ry * 0.02,
+        -rx * 0.98, -ry * 0.04
+      );
+      targetCtx.bezierCurveTo(
+        -rx * 1.02, -ry * 0.35,
+        -rx * 0.72, topY,
+        0, topY
+      );
+
+      targetCtx.closePath();
     }
 
     // =========================================================================
@@ -922,33 +979,32 @@
       const cy = oval.y;
       const ovalRad = (oval.rot * Math.PI) / 180;
 
-      // EBENE 1 (HINTEN): Gesicht im gedrehten Oval der Vorlage zeichnen
+      // EBENE 1 (HINTEN): Gesicht in der Kopfform (mit Ohren-Ausbuchtung) zeichnen
       if (faceImgObj) {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(ovalRad);
 
-        ctx.beginPath();
-        ctx.ellipse(0, 0, oval.rx, oval.ry, 0, 0, Math.PI * 2);
-        ctx.closePath();
+        traceHeadPath(ctx, oval.rx, oval.ry, oval.ear);
         ctx.clip();
 
         ctx.translate(faceState.offsetX, faceState.offsetY);
         ctx.rotate((faceState.rotate * Math.PI) / 180);
         ctx.scale(faceState.mirror ? -faceState.scale : faceState.scale, faceState.scale);
 
-        const ovalW = oval.rx * 2;
-        const ovalH = oval.ry * 2;
+        const earFactor = 1 + oval.ear / 100;
+        const headW = oval.rx * 2 * earFactor;
+        const headH = oval.ry * 2;
         const imgRatio = faceImgObj.width / faceImgObj.height;
-        const ovalRatio = ovalW / ovalH;
+        const headRatio = headW / headH;
 
         let drawW, drawH;
-        if (imgRatio > ovalRatio) {
-          drawH = ovalH;
-          drawW = ovalH * imgRatio;
+        if (imgRatio > headRatio) {
+          drawH = headH;
+          drawW = headH * imgRatio;
         } else {
-          drawW = ovalW;
-          drawH = ovalW / imgRatio;
+          drawW = headW;
+          drawH = headW / imgRatio;
         }
 
         ctx.drawImage(faceImgObj, -drawW / 2, -drawH / 2, drawW, drawH);
@@ -957,12 +1013,11 @@
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(ovalRad);
+        traceHeadPath(ctx, oval.rx, oval.ry, oval.ear);
         ctx.fillStyle = 'rgba(24, 34, 29, 0.08)';
         ctx.strokeStyle = 'rgba(24, 34, 29, 0.45)';
         ctx.lineWidth = 2.5;
         ctx.setLineDash([8, 6]);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, oval.rx, oval.ry, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
@@ -970,7 +1025,7 @@
         ctx.fillStyle = '#5C6660';
         ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Gesicht', 0, 7);
+        ctx.fillText('Kopf', 0, 7);
         ctx.restore();
       }
 
@@ -987,16 +1042,15 @@
         ctx.drawImage(templateImgObj, x, y, w, h);
       }
 
-      // EBENE 3 (NUR VORSCHAU): Feine gestrichelte Oval-Kontur zur Orientierung
+      // EBENE 3 (NUR VORSCHAU): Feine gestrichelte Kopfkontur zur Orientierung
       if (includeGuides && faceImgObj) {
         ctx.save();
         ctx.translate(cx, cy);
         ctx.rotate(ovalRad);
+        traceHeadPath(ctx, oval.rx, oval.ry, oval.ear);
         ctx.strokeStyle = 'rgba(27, 67, 50, 0.35)';
         ctx.lineWidth = 2;
         ctx.setLineDash([6, 6]);
-        ctx.beginPath();
-        ctx.ellipse(0, 0, oval.rx, oval.ry, 0, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -1280,7 +1334,7 @@
     }
 
     // =========================================================================
-    // ADMIN: VORLAGEN HOCHLADEN, OVAL KALIBRIEREN & FREISTELLEN
+    // ADMIN: VORLAGEN HOCHLADEN, KOPFFORM KALIBRIEREN & FREISTELLEN
     // =========================================================================
     async function handleTemplateBatchUpload(e) {
       const files = Array.from(e.target.files || []);
@@ -1471,7 +1525,7 @@
             <span style="font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${tpl.name}</span>
           </div>
           <div style="display: flex; gap: 6px;">
-            <button class="sm" style="flex: 1;" onclick="openCalibPanel('${tpl.id}')">Oval anpassen</button>
+            <button class="sm" style="flex: 1;" onclick="openCalibPanel('${tpl.id}')">Kopfform anpassen</button>
             <button class="danger sm" onclick="deleteTemplate('${tpl.id}')">×</button>
           </div>
         `;
@@ -1485,7 +1539,7 @@
       calibTemplate = tpl;
       calibOval = getTemplateOval(tpl);
 
-      document.getElementById('calibTitle').textContent = `Oval: ${tpl.name}`;
+      document.getElementById('calibTitle').textContent = `Kopfform: ${tpl.name}`;
       syncCalibSliders();
       document.getElementById('calibPanel').classList.remove('hidden');
 
@@ -1508,11 +1562,13 @@
     function syncCalibSliders() {
       document.getElementById('rangeCalibRx').value = calibOval.rx;
       document.getElementById('rangeCalibRy').value = calibOval.ry;
+      document.getElementById('rangeCalibEar').value = calibOval.ear;
       document.getElementById('rangeCalibRot').value = calibOval.rot;
       document.getElementById('rangeCalibX').value = calibOval.x;
       document.getElementById('rangeCalibY').value = calibOval.y;
       document.getElementById('valCalibRx').textContent = calibOval.rx + ' px';
       document.getElementById('valCalibRy').textContent = calibOval.ry + ' px';
+      document.getElementById('valCalibEar').textContent = calibOval.ear + '%';
       document.getElementById('valCalibRot').textContent = calibOval.rot + '°';
       document.getElementById('valCalibX').textContent = calibOval.x;
       document.getElementById('valCalibY').textContent = calibOval.y;
@@ -1521,6 +1577,7 @@
     function updateCalibFromSliders() {
       calibOval.rx = parseInt(document.getElementById('rangeCalibRx').value, 10);
       calibOval.ry = parseInt(document.getElementById('rangeCalibRy').value, 10);
+      calibOval.ear = parseInt(document.getElementById('rangeCalibEar').value, 10);
       calibOval.rot = parseInt(document.getElementById('rangeCalibRot').value, 10);
       calibOval.x = parseInt(document.getElementById('rangeCalibX').value, 10);
       calibOval.y = parseInt(document.getElementById('rangeCalibY').value, 10);
@@ -1553,16 +1610,14 @@
       calibCtx.translate(calibOval.x, calibOval.y);
       calibCtx.rotate((calibOval.rot * Math.PI) / 180);
 
+      traceHeadPath(calibCtx, calibOval.rx, calibOval.ry, calibOval.ear);
       calibCtx.fillStyle = 'rgba(158, 42, 43, 0.18)';
       calibCtx.strokeStyle = '#9E2A2B';
       calibCtx.lineWidth = 4;
       calibCtx.setLineDash([10, 8]);
-      calibCtx.beginPath();
-      calibCtx.ellipse(0, 0, calibOval.rx, calibOval.ry, 0, 0, Math.PI * 2);
       calibCtx.fill();
       calibCtx.stroke();
 
-      // Fadenkreuz und Neigungsachse im gedrehten Oval
       calibCtx.setLineDash([]);
       calibCtx.lineWidth = 2;
       calibCtx.beginPath();
@@ -1619,7 +1674,7 @@
         .eq('id', calibTemplate.id);
 
       if (error) {
-        showToast('Fehler beim Speichern des Ovals: ' + error.message);
+        showToast('Fehler beim Speichern der Kopfform: ' + error.message);
         return;
       }
 
@@ -1628,7 +1683,7 @@
         selectedTemplate.oval_config = { ...calibOval };
         drawEditor({ includeGuides: true });
       }
-      showToast(`Oval für „${calibTemplate.name}“ gespeichert!`);
+      showToast(`Kopfform für „${calibTemplate.name}“ gespeichert!`);
       await loadAllData();
     }
 
