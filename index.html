@@ -181,7 +181,7 @@
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
       gap: 10px;
-      margin-bottom: 22px;
+      margin-bottom: 10px;
     }
 
     .template-item {
@@ -277,14 +277,14 @@
     /* Hochkant-Gesichtshilfe in der Kamera */
     .face-guide {
       position: absolute;
-      top: 46%;
+      top: 45%;
       left: 50%;
-      width: 38%;
+      width: 34%;
       height: 50%;
       transform: translate(-50%, -50%);
-      border: 2px dashed rgba(255, 255, 255, 0.85);
+      border: 2px dashed rgba(255, 255, 255, 0.92);
       border-radius: 50%;
-      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.42);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.48);
       pointer-events: none;
     }
 
@@ -299,7 +299,7 @@
 
     /* Controls */
     .control-group {
-      margin-bottom: 18px;
+      margin-bottom: 14px;
     }
 
     .control-group label {
@@ -307,7 +307,7 @@
       justify-content: space-between;
       font-size: 0.85rem;
       font-weight: 600;
-      margin-bottom: 6px;
+      margin-bottom: 5px;
     }
 
     input[type="range"] {
@@ -335,7 +335,7 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 10px;
-      margin-bottom: 18px;
+      margin-bottom: 14px;
     }
 
     .hint-text {
@@ -506,9 +506,9 @@
 
           <!-- Live Camera Overlay -->
           <div class="camera-box" id="cameraBox">
-            <div class="camera-view">
+            <div class="camera-view" id="cameraView">
               <video id="cameraVideo" autoplay playsinline></video>
-              <div class="face-guide"></div>
+              <div class="face-guide" id="faceGuide"></div>
             </div>
             <div class="camera-controls">
               <button type="button" onclick="stopCamera()">Abbrechen</button>
@@ -516,46 +516,51 @@
             </div>
           </div>
         </div>
-        <p class="hint-text">Ziehe das Gesicht mit Finger/Maus an die Stelle und passe mit dem Zoom-Regler die Größe an.</p>
+        <p class="hint-text">1 Finger: verschieben · 2 Finger: zoomen &amp; drehen.</p>
       </div>
 
       <!-- Right: Step-by-Step Controls -->
       <div class="panel">
+        <!-- Oben: Zoom & Drehung sofort sichtbar neben dem Bild -->
+        <span class="step-label">Anpassen</span>
+        <h2>Zoom &amp; Drehung</h2>
+        <div id="adjustControls">
+          <div class="control-group">
+            <label><span>Fein-Zoom</span><span id="valScale">100%</span></label>
+            <input type="range" id="rangeScale" min="0.5" max="2.5" step="0.02" value="1" oninput="updateFromSliders()">
+          </div>
+          <div class="control-group">
+            <label><span>Drehung</span><span id="valRotate">0°</span></label>
+            <input type="range" id="rangeRotate" min="-45" max="45" step="1" value="0" oninput="updateFromSliders()">
+          </div>
+          <div style="display: flex; gap: 8px; margin-bottom: 14px;">
+            <button type="button" class="sm" onclick="toggleMirror()">Spiegeln</button>
+            <button type="button" class="sm" onclick="resetFaceTransform()">Zurücksetzen</button>
+          </div>
+        </div>
+
+        <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
+
         <span class="step-label">Schritt 1</span>
         <h2>Wichtel auswählen</h2>
         <div id="userTemplateGrid" class="template-grid">
           <div style="grid-column: 1/-1; color: var(--muted); font-size: 0.85rem;">Lade Vorlagen...</div>
         </div>
 
-        <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 20px 0;">
+        <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
 
         <span class="step-label">Schritt 2</span>
-        <h2>Gesicht aufnehmen & anpassen</h2>
+        <h2>Gesicht aufnehmen</h2>
         <div class="btn-row">
           <button type="button" class="primary" onclick="startCamera()">Kamera starten</button>
           <button type="button" onclick="document.getElementById('faceUploadInput').click()">Foto wählen</button>
           <input type="file" id="faceUploadInput" accept="image/*" class="hidden" onchange="handleFaceFile(event)">
         </div>
 
-        <div id="adjustControls">
-          <div class="control-group">
-            <label><span>Größe (Zoom)</span><span id="valScale">100%</span></label>
-            <input type="range" id="rangeScale" min="0.25" max="3.5" step="0.01" value="1" oninput="updateTransform()">
-          </div>
-          <div class="control-group">
-            <label><span>Drehung</span><span id="valRotate">0°</span></label>
-            <input type="range" id="rangeRotate" min="-45" max="45" step="1" value="0" oninput="updateTransform()">
-          </div>
-          <div style="display: flex; gap: 8px; margin-bottom: 18px;">
-            <button type="button" class="sm" onclick="toggleMirror()">Spiegeln</button>
-            <button type="button" class="sm" onclick="resetFaceTransform()">Position zurücksetzen</button>
-          </div>
-        </div>
-
-        <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 20px 0;">
+        <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
 
         <span class="step-label">Schritt 3</span>
-        <h2>Kürzel & Speichern</h2>
+        <h2>Kürzel &amp; Speichern</h2>
         <div class="control-group">
           <label for="inputKuerzel">Dein Kürzel (Pflichtfeld)</label>
           <input type="text" id="inputKuerzel" placeholder="z. B. LK oder Max M." maxlength="15">
@@ -596,7 +601,7 @@
       <div id="adminTabGroup" class="hidden">
         <div class="group-layout">
           <div class="panel">
-            <h3>Kulisse & Layout</h3>
+            <h3>Kulisse &amp; Layout</h3>
             <p class="hint-text" style="margin-bottom: 16px;">Alle gespeicherten Wichtel werden automatisch auf der gewählten Weihnachtskulisse platziert.</p>
 
             <div class="control-group">
@@ -641,7 +646,7 @@
         <div class="panel" style="margin-bottom: 24px;">
           <h3>Neue Wichtel-Vorlagen hochladen</h3>
           <p style="font-size: 0.9rem; color: var(--muted); margin-top: 6px;">
-            Wähle ein oder mehrere Bilder aus. Schwarze Balken sowie weißer Hintergrund werden automatisch transparent freigestellt. (Voraussetzung: Tabellen <code>elf_templates</code> &amp; <code>elf_creations</code> sowie der Bucket <code>wichtel</code> existieren in Supabase.)
+            Wähle ein oder mehrere Bilder aus. Schwarze Balken sowie weißer Hintergrund werden automatisch transparent freigestellt.
           </p>
           <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-top: 14px;">
             <input type="file" id="templateUploadInput" accept="image/*" multiple onchange="handleTemplateBatchUpload(event)">
@@ -681,8 +686,7 @@
     const SUPABASE_ANON_KEY = 'sb_publishable_eqsr3MJv7CuOjN0udIeb1Q_Ga5FCujU';
     const ADMIN_PASSWORD = 'klrwei';
     const DEFAULT_HEAD_POS = { x: 450, y: 340 };
-    // Hochkant-Oval-Radien für das Gesicht (rx = schmaler, ry = höher)
-    const FACE_OVAL = { rx: 95, ry: 145 };
+    const FACE_OVAL = { rx: 85, ry: 135 };
     // =========================================================================
 
     let supabaseClient = null;
@@ -692,7 +696,6 @@
       document.getElementById('configWarning').classList.remove('hidden');
     }
 
-    // App State
     let templates = [];
     let creations = [];
     let selectedTemplate = null;
@@ -701,24 +704,24 @@
     let isAdminAuthenticated = false;
     let mediaStream = null;
 
-    // Face Transform State (on 900x1200 canvas)
     let faceState = {
-      x: DEFAULT_HEAD_POS.x,
-      y: DEFAULT_HEAD_POS.y,
+      offsetX: 0,
+      offsetY: 0,
       scale: 1.0,
       rotate: 0,
       mirror: false
     };
 
-    // Dragging State
-    let isDragging = false;
+    // Pointer / Touch Gesture State (1 Finger = Drag, 2 Finger = Pinch + Rotate)
+    let activePointers = new Map();
     let dragStart = { x: 0, y: 0 };
+    let pinchStart = { dist: 0, angle: 0, scale: 1, rotate: 0 };
 
     const editorCanvas = document.getElementById('editorCanvas');
     const ctx = editorCanvas.getContext('2d');
 
     window.addEventListener('DOMContentLoaded', () => {
-      setupCanvasDrag();
+      setupCanvasGestures();
       drawEditor();
       if (supabaseClient) {
         loadAllData();
@@ -729,7 +732,7 @@
       const t = document.getElementById('toast');
       t.textContent = msg;
       t.classList.add('show');
-      setTimeout(() => t.classList.remove('show'), 3600);
+      setTimeout(() => t.classList.remove('show'), 4000);
     }
 
     // =========================================================================
@@ -807,46 +810,43 @@
     function drawEditor() {
       ctx.clearRect(0, 0, editorCanvas.width, editorCanvas.height);
 
-      // 1. Gesicht zeichnen (liegt HINTER dem Wichtel)
+      const cx = DEFAULT_HEAD_POS.x;
+      const cy = DEFAULT_HEAD_POS.y;
+
       if (faceImgObj) {
         ctx.save();
-        ctx.translate(faceState.x, faceState.y);
-        ctx.rotate((faceState.rotate * Math.PI) / 180);
-        ctx.scale(faceState.mirror ? -faceState.scale : faceState.scale, faceState.scale);
-
-        const targetW = 260;
-        const ratio = faceImgObj.height / faceImgObj.width;
-        const targetH = targetW * ratio;
-
-        // Hochkant-Oval als Ausschnitt
         ctx.beginPath();
-        ctx.ellipse(0, 0, FACE_OVAL.rx, FACE_OVAL.ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, FACE_OVAL.rx, FACE_OVAL.ry, 0, 0, Math.PI * 2);
         ctx.closePath();
         ctx.clip();
 
+        ctx.translate(cx + faceState.offsetX, cy + faceState.offsetY);
+        ctx.rotate((faceState.rotate * Math.PI) / 180);
+        ctx.scale(faceState.mirror ? -faceState.scale : faceState.scale, faceState.scale);
+
+        const targetW = FACE_OVAL.rx * 2;
+        const targetH = FACE_OVAL.ry * 2;
         ctx.drawImage(faceImgObj, -targetW / 2, -targetH / 2, targetW, targetH);
         ctx.restore();
       } else {
-        // Hochkant-Oval als Platzhalter auf (450, 340)
         ctx.save();
         ctx.fillStyle = 'rgba(24, 34, 29, 0.08)';
-        ctx.strokeStyle = 'rgba(24, 34, 29, 0.35)';
-        ctx.lineWidth = 2;
+        ctx.strokeStyle = 'rgba(24, 34, 29, 0.45)';
+        ctx.lineWidth = 2.5;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
-        ctx.ellipse(DEFAULT_HEAD_POS.x, DEFAULT_HEAD_POS.y, FACE_OVAL.rx, FACE_OVAL.ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, FACE_OVAL.rx, FACE_OVAL.ry, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
         ctx.setLineDash([]);
         ctx.fillStyle = '#5C6660';
-        ctx.font = '600 22px "Plus Jakarta Sans", sans-serif';
+        ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Gesicht', DEFAULT_HEAD_POS.x, DEFAULT_HEAD_POS.y + 7);
+        ctx.fillText('Gesicht', cx, cy + 7);
         ctx.restore();
       }
 
-      // 2. Transparente Wichtel-Vorlage darüber legen
       if (templateImgObj) {
         const scale = Math.min(
           (editorCanvas.width * 0.92) / templateImgObj.width,
@@ -860,50 +860,96 @@
       }
     }
 
-    // Touch & Mouse Dragging für das Gesicht
-    function setupCanvasDrag() {
+    function syncSlidersFromState() {
+      const clampedScale = Math.max(0.5, Math.min(2.5, faceState.scale));
+      const clampedRotate = Math.max(-45, Math.min(45, Math.round(faceState.rotate)));
+      document.getElementById('rangeScale').value = clampedScale;
+      document.getElementById('rangeRotate').value = clampedRotate;
+      document.getElementById('valScale').textContent = Math.round(faceState.scale * 100) + '%';
+      document.getElementById('valRotate').textContent = Math.round(faceState.rotate) + '°';
+    }
+
+    // 1-Finger Drag + 2-Finger Pinch-to-Zoom & Rotate via Pointer Events
+    function setupCanvasGestures() {
       const frame = document.getElementById('canvasFrame');
 
-      const getPos = (e) => {
+      const toCanvasCoord = (e) => {
         const rect = editorCanvas.getBoundingClientRect();
-        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
         return {
-          x: ((clientX - rect.left) / rect.width) * editorCanvas.width,
-          y: ((clientY - rect.top) / rect.height) * editorCanvas.height
+          x: ((e.clientX - rect.left) / rect.width) * editorCanvas.width,
+          y: ((e.clientY - rect.top) / rect.height) * editorCanvas.height
         };
       };
 
-      const onDown = (e) => {
+      const getTwoFingerMetrics = (pts) => {
+        const [a, b] = pts;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        return {
+          dist: Math.hypot(dx, dy),
+          angle: (Math.atan2(dy, dx) * 180) / Math.PI
+        };
+      };
+
+      const initGestureMode = () => {
+        const pts = Array.from(activePointers.values());
+        if (pts.length === 1) {
+          dragStart = { x: pts[0].x - faceState.offsetX, y: pts[0].y - faceState.offsetY };
+        } else if (pts.length >= 2) {
+          const m = getTwoFingerMetrics(pts);
+          pinchStart = {
+            dist: Math.max(10, m.dist),
+            angle: m.angle,
+            scale: faceState.scale,
+            rotate: faceState.rotate
+          };
+        }
+      };
+
+      frame.addEventListener('pointerdown', (e) => {
         if (!faceImgObj) return;
-        isDragging = true;
-        const pos = getPos(e);
-        dragStart = { x: pos.x - faceState.x, y: pos.y - faceState.y };
-      };
+        frame.setPointerCapture(e.pointerId);
+        activePointers.set(e.pointerId, toCanvasCoord(e));
+        initGestureMode();
+      });
 
-      const onMove = (e) => {
-        if (!isDragging) return;
+      frame.addEventListener('pointermove', (e) => {
+        if (!faceImgObj || !activePointers.has(e.pointerId)) return;
         e.preventDefault();
-        const pos = getPos(e);
-        faceState.x = pos.x - dragStart.x;
-        faceState.y = pos.y - dragStart.y;
-        drawEditor();
+        activePointers.set(e.pointerId, toCanvasCoord(e));
+        const pts = Array.from(activePointers.values());
+
+        if (pts.length === 1) {
+          faceState.offsetX = pts[0].x - dragStart.x;
+          faceState.offsetY = pts[0].y - dragStart.y;
+          drawEditor();
+        } else if (pts.length >= 2) {
+          const m = getTwoFingerMetrics(pts);
+          const nextScale = pinchStart.scale * (m.dist / pinchStart.dist);
+          faceState.scale = Math.max(0.3, Math.min(3.5, nextScale));
+
+          let deltaAngle = m.angle - pinchStart.angle;
+          if (deltaAngle > 180) deltaAngle -= 360;
+          if (deltaAngle < -180) deltaAngle += 360;
+          faceState.rotate = Math.max(-90, Math.min(90, pinchStart.rotate + deltaAngle));
+
+          syncSlidersFromState();
+          drawEditor();
+        }
+      });
+
+      const releasePointer = (e) => {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.delete(e.pointerId);
+          initGestureMode();
+        }
       };
 
-      const onUp = () => {
-        isDragging = false;
-      };
-
-      frame.addEventListener('mousedown', onDown);
-      window.addEventListener('mousemove', onMove);
-      window.addEventListener('mouseup', onUp);
-
-      frame.addEventListener('touchstart', onDown, { passive: false });
-      window.addEventListener('touchmove', onMove, { passive: false });
-      window.addEventListener('touchend', onUp);
+      frame.addEventListener('pointerup', releasePointer);
+      frame.addEventListener('pointercancel', releasePointer);
     }
 
-    function updateTransform() {
+    function updateFromSliders() {
       faceState.scale = parseFloat(document.getElementById('rangeScale').value);
       faceState.rotate = parseInt(document.getElementById('rangeRotate').value, 10);
       document.getElementById('valScale').textContent = Math.round(faceState.scale * 100) + '%';
@@ -917,19 +963,18 @@
     }
 
     function resetFaceTransform() {
-      faceState = { x: DEFAULT_HEAD_POS.x, y: DEFAULT_HEAD_POS.y, scale: 1.0, rotate: 0, mirror: false };
-      document.getElementById('rangeScale').value = 1;
-      document.getElementById('rangeRotate').value = 0;
-      updateTransform();
+      faceState = { offsetX: 0, offsetY: 0, scale: 1.0, rotate: 0, mirror: false };
+      syncSlidersFromState();
+      drawEditor();
     }
 
     // =========================================================================
-    // KAMERA & FOTO-UPLOAD
+    // KAMERA: EXAKTEN OVAL-AUSSCHNITT AUFNEHMEN
     // =========================================================================
     async function startCamera() {
       try {
         mediaStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'user', width: { ideal: 1080 }, height: { ideal: 1080 } },
+          video: { facingMode: 'user', width: { ideal: 1080 }, height: { ideal: 1440 } },
           audio: false
         });
         const video = document.getElementById('cameraVideo');
@@ -950,13 +995,72 @@
 
     function capturePhoto() {
       const video = document.getElementById('cameraVideo');
-      const tempCanvas = document.createElement('canvas');
-      tempCanvas.width = video.videoWidth;
-      tempCanvas.height = video.videoHeight;
-      const tCtx = tempCanvas.getContext('2d');
-      tCtx.translate(tempCanvas.width, 0);
-      tCtx.scale(-1, 1);
-      tCtx.drawImage(video, 0, 0);
+      const viewEl = document.getElementById('cameraView');
+      const guideEl = document.getElementById('faceGuide');
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      if (!vw || !vh) return;
+
+      const viewRect = viewEl.getBoundingClientRect();
+      const guideRect = guideEl.getBoundingClientRect();
+
+      const viewRatio = viewRect.width / viewRect.height;
+      const videoRatio = vw / vh;
+
+      let renderedW, renderedH, offsetLeft, offsetTop;
+      if (videoRatio > viewRatio) {
+        renderedH = viewRect.height;
+        renderedW = renderedH * videoRatio;
+        offsetLeft = (viewRect.width - renderedW) / 2;
+        offsetTop = 0;
+      } else {
+        renderedW = viewRect.width;
+        renderedH = renderedW / videoRatio;
+        offsetLeft = 0;
+        offsetTop = (viewRect.height - renderedH) / 2;
+      }
+
+      const scaleToVideo = vw / renderedW;
+
+      const gx = guideRect.left - viewRect.left;
+      const gy = guideRect.top - viewRect.top;
+      const gw = guideRect.width;
+      const gh = guideRect.height;
+
+      const srcW = gw * scaleToVideo;
+      const srcH = gh * scaleToVideo;
+      const srcCenterX = (gx + gw / 2 - offsetLeft) * scaleToVideo;
+      const srcCenterY = (gy + gh / 2 - offsetTop) * scaleToVideo;
+      const mirroredCenterX = vw - srcCenterX;
+
+      const outW = 340;
+      const outH = 540;
+      const cropCanvas = document.createElement('canvas');
+      cropCanvas.width = outW;
+      cropCanvas.height = outH;
+      const cCtx = cropCanvas.getContext('2d');
+
+      cCtx.save();
+      cCtx.beginPath();
+      cCtx.ellipse(outW / 2, outH / 2, outW / 2, outH / 2, 0, 0, Math.PI * 2);
+      cCtx.closePath();
+      cCtx.clip();
+
+      cCtx.translate(outW, 0);
+      cCtx.scale(-1, 1);
+      cCtx.drawImage(
+        video,
+        mirroredCenterX - srcW / 2,
+        srcCenterY - srcH / 2,
+        srcW,
+        srcH,
+        0,
+        0,
+        outW,
+        outH
+      );
+      cCtx.restore();
 
       const img = new Image();
       img.onload = () => {
@@ -964,7 +1068,7 @@
         resetFaceTransform();
         stopCamera();
       };
-      img.src = tempCanvas.toDataURL('image/png');
+      img.src = cropCanvas.toDataURL('image/png');
     }
 
     function handleFaceFile(e) {
@@ -1179,7 +1283,6 @@
               const w = c.width;
               const h = c.height;
 
-              // Schwarze Screenshot-Balken oben/unten entfernen
               for (let y = 0; y < h; y++) {
                 let blackPixels = 0;
                 for (let x = 0; x < w; x += 4) {
@@ -1193,7 +1296,6 @@
                 }
               }
 
-              // Weißen Hintergrund per Flood-Fill vom Rand entfernen
               const visited = new Uint8Array(w * h);
               const stack = [];
 
@@ -1259,7 +1361,6 @@
                 c.toBlob(b => b ? resolve(b) : reject(new Error('PNG-Export fehlgeschlagen.')), 'image/png');
               }
             } catch (e) {
-              // Fallback: Originalbild als Blob senden
               file.arrayBuffer().then(buf => resolve(new Blob([buf], { type: file.type || 'image/png' })));
             }
           };
