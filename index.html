@@ -555,7 +555,7 @@
             </div>
           </div>
         </div>
-        <p class="hint-text">1 Finger: verschieben · 2 Finger: zoomen &amp; drehen.</p>
+        <p class="hint-text">Gesicht liegt hinter der Vorlage · 1 Finger: schieben · 2 Finger: zoomen &amp; drehen.</p>
       </div>
 
       <!-- Right: Step-by-Step Controls -->
@@ -702,7 +702,7 @@
           <div>
             <span class="step-label">Passgenauigkeit</span>
             <h3 id="calibTitle">Oval für Vorlage ausrichten</h3>
-            <p class="hint-text" style="margin-bottom: 12px;">Ziehe das Oval direkt über den Gesichtsausschnitt der Vorlage und passe Breite sowie Höhe an.</p>
+            <p class="hint-text" style="margin-bottom: 12px;">Ziehe das Oval direkt über den Gesichtsausschnitt der Vorlage und passe Breite, Höhe sowie Drehung an.</p>
             <div class="calib-stage" id="calibStage">
               <canvas id="calibCanvas" width="900" height="1200"></canvas>
             </div>
@@ -716,6 +716,10 @@
             <div class="control-group">
               <label><span>Oval-Höhe (ry)</span><span id="valCalibRy">135 px</span></label>
               <input type="range" id="rangeCalibRy" min="45" max="320" step="1" value="135" oninput="updateCalibFromSliders()">
+            </div>
+            <div class="control-group">
+              <label><span>Oval-Drehung</span><span id="valCalibRot">0°</span></label>
+              <input type="range" id="rangeCalibRot" min="-45" max="45" step="1" value="0" oninput="updateCalibFromSliders()">
             </div>
             <div class="control-group">
               <label><span>Position X</span><span id="valCalibX">450</span></label>
@@ -759,7 +763,7 @@
     const SUPABASE_URL = 'https://tqtzalbezxxfkbyoctjw.supabase.co';
     const SUPABASE_ANON_KEY = 'sb_publishable_eqsr3MJv7CuOjN0udIeb1Q_Ga5FCujU';
     const ADMIN_PASSWORD = 'klrwei';
-    const DEFAULT_OVAL = { x: 450, y: 340, rx: 85, ry: 135 };
+    const DEFAULT_OVAL = { x: 450, y: 340, rx: 85, ry: 135, rot: 0 };
     // =========================================================================
 
     let supabaseClient = null;
@@ -805,7 +809,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       setupCanvasGestures();
       setupCalibDrag();
-      drawEditor();
+      drawEditor({ includeGuides: true });
       if (supabaseClient) {
         loadAllData();
       }
@@ -824,7 +828,8 @@
           x: Number(tpl.oval_config.x) || DEFAULT_OVAL.x,
           y: Number(tpl.oval_config.y) || DEFAULT_OVAL.y,
           rx: Number(tpl.oval_config.rx) || DEFAULT_OVAL.rx,
-          ry: Number(tpl.oval_config.ry) || DEFAULT_OVAL.ry
+          ry: Number(tpl.oval_config.ry) || DEFAULT_OVAL.ry,
+          rot: Number(tpl.oval_config.rot) || 0
         };
       }
       return { ...DEFAULT_OVAL };
@@ -855,7 +860,7 @@
           const updated = templates.find(t => t.id === selectedTemplate.id);
           if (updated) {
             selectedTemplate = updated;
-            drawEditor();
+            drawEditor({ includeGuides: true });
           }
         }
       }
@@ -875,7 +880,7 @@
     }
 
     // =========================================================================
-    // VORLAGEN-AUSWAHL & EDITOR CANVAS
+    // VORLAGEN-AUSWAHL & EDITOR CANVAS (GESICHT HINTER DER VORLAGE)
     // =========================================================================
     function renderUserTemplates() {
       const grid = document.getElementById('userTemplateGrid');
@@ -903,31 +908,35 @@
       img.crossOrigin = 'anonymous';
       img.onload = () => {
         templateImgObj = img;
-        drawEditor();
+        drawEditor({ includeGuides: true });
       };
       img.src = tpl.image_url;
     }
 
-    function drawEditor() {
+    function drawEditor(options = { includeGuides: true }) {
+      const includeGuides = options.includeGuides !== false;
       ctx.clearRect(0, 0, editorCanvas.width, editorCanvas.height);
 
       const oval = getTemplateOval(selectedTemplate);
       const cx = oval.x;
       const cy = oval.y;
+      const ovalRad = (oval.rot * Math.PI) / 180;
 
-      // 1. Foto im individuellen Oval der gewählten Vorlage zeichnen
+      // EBENE 1 (HINTEN): Gesicht im gedrehten Oval der Vorlage zeichnen
       if (faceImgObj) {
         ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(ovalRad);
+
         ctx.beginPath();
-        ctx.ellipse(cx, cy, oval.rx, oval.ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, oval.rx, oval.ry, 0, 0, Math.PI * 2);
         ctx.closePath();
         ctx.clip();
 
-        ctx.translate(cx + faceState.offsetX, cy + faceState.offsetY);
+        ctx.translate(faceState.offsetX, faceState.offsetY);
         ctx.rotate((faceState.rotate * Math.PI) / 180);
         ctx.scale(faceState.mirror ? -faceState.scale : faceState.scale, faceState.scale);
 
-        // Aspect-fit / cover des aufgenommenen Fotos in das Ziel-Oval
         const ovalW = oval.rx * 2;
         const ovalH = oval.ry * 2;
         const imgRatio = faceImgObj.width / faceImgObj.height;
@@ -944,14 +953,16 @@
 
         ctx.drawImage(faceImgObj, -drawW / 2, -drawH / 2, drawW, drawH);
         ctx.restore();
-      } else {
+      } else if (includeGuides) {
         ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(ovalRad);
         ctx.fillStyle = 'rgba(24, 34, 29, 0.08)';
         ctx.strokeStyle = 'rgba(24, 34, 29, 0.45)';
         ctx.lineWidth = 2.5;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
-        ctx.ellipse(cx, cy, oval.rx, oval.ry, 0, 0, Math.PI * 2);
+        ctx.ellipse(0, 0, oval.rx, oval.ry, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
@@ -959,11 +970,11 @@
         ctx.fillStyle = '#5C6660';
         ctx.font = '600 20px "Plus Jakarta Sans", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('Gesicht', cx, cy + 7);
+        ctx.fillText('Gesicht', 0, 7);
         ctx.restore();
       }
 
-      // 2. Transparente Wichtel-Vorlage darüber legen
+      // EBENE 2 (VORNE): Transparente Wichtel-Vorlage über das Gesicht legen
       if (templateImgObj) {
         const scale = Math.min(
           (editorCanvas.width * 0.92) / templateImgObj.width,
@@ -974,6 +985,20 @@
         const x = (editorCanvas.width - w) / 2;
         const y = (editorCanvas.height - h) / 2;
         ctx.drawImage(templateImgObj, x, y, w, h);
+      }
+
+      // EBENE 3 (NUR VORSCHAU): Feine gestrichelte Oval-Kontur zur Orientierung
+      if (includeGuides && faceImgObj) {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.rotate(ovalRad);
+        ctx.strokeStyle = 'rgba(27, 67, 50, 0.35)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, oval.rx, oval.ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
     }
 
@@ -1038,7 +1063,7 @@
         if (pts.length === 1) {
           faceState.offsetX = pts[0].x - dragStart.x;
           faceState.offsetY = pts[0].y - dragStart.y;
-          drawEditor();
+          drawEditor({ includeGuides: true });
         } else if (pts.length >= 2) {
           const m = getTwoFingerMetrics(pts);
           const nextScale = pinchStart.scale * (m.dist / pinchStart.dist);
@@ -1050,7 +1075,7 @@
           faceState.rotate = Math.max(-90, Math.min(90, pinchStart.rotate + deltaAngle));
 
           syncSlidersFromState();
-          drawEditor();
+          drawEditor({ includeGuides: true });
         }
       });
 
@@ -1070,22 +1095,22 @@
       faceState.rotate = parseInt(document.getElementById('rangeRotate').value, 10);
       document.getElementById('valScale').textContent = Math.round(faceState.scale * 100) + '%';
       document.getElementById('valRotate').textContent = faceState.rotate + '°';
-      drawEditor();
+      drawEditor({ includeGuides: true });
     }
 
     function toggleMirror() {
       faceState.mirror = !faceState.mirror;
-      drawEditor();
+      drawEditor({ includeGuides: true });
     }
 
     function resetFaceTransform() {
       faceState = { offsetX: 0, offsetY: 0, scale: 1.0, rotate: 0, mirror: false };
       syncSlidersFromState();
-      drawEditor();
+      drawEditor({ includeGuides: true });
     }
 
     // =========================================================================
-    // KAMERA & FOTO-AUSWAHL (VOLLES BILD OHNE BLIND-ZUSCHNITT)
+    // KAMERA & FOTO-AUSWAHL
     // =========================================================================
     async function startCamera() {
       try {
@@ -1118,7 +1143,6 @@
       tempCanvas.height = video.videoHeight;
       const tCtx = tempCanvas.getContext('2d');
 
-      // Kamerabild sauber horizontal ent-spiegeln, damit links/rechts natürlich ist
       tCtx.translate(tempCanvas.width, 0);
       tCtx.scale(-1, 1);
       tCtx.drawImage(video, 0, 0);
@@ -1148,7 +1172,7 @@
     }
 
     // =========================================================================
-    // FERTIGEN WICHTEL SPEICHERN
+    // FERTIGEN WICHTEL SPEICHERN (OHNE VORSCHAU-HILFSLINIEN)
     // =========================================================================
     async function saveCreation() {
       if (!supabaseClient) {
@@ -1171,7 +1195,10 @@
       btn.textContent = 'Wird gespeichert...';
 
       try {
+        drawEditor({ includeGuides: false });
         const blob = await new Promise(resolve => editorCanvas.toBlob(resolve, 'image/png'));
+        drawEditor({ includeGuides: true });
+
         const safeKuerzel = kuerzel.replace(/[^a-zA-Z0-9_-]/g, '_');
         const fileName = `creations/${safeKuerzel}_${Date.now()}.png`;
 
@@ -1194,7 +1221,7 @@
         showToast(`Wichtel für „${kuerzel}“ erfolgreich gespeichert!`);
         document.getElementById('inputKuerzel').value = '';
         faceImgObj = null;
-        drawEditor();
+        drawEditor({ includeGuides: true });
         loadAllData();
       } catch (err) {
         console.error(err);
@@ -1481,10 +1508,12 @@
     function syncCalibSliders() {
       document.getElementById('rangeCalibRx').value = calibOval.rx;
       document.getElementById('rangeCalibRy').value = calibOval.ry;
+      document.getElementById('rangeCalibRot').value = calibOval.rot;
       document.getElementById('rangeCalibX').value = calibOval.x;
       document.getElementById('rangeCalibY').value = calibOval.y;
       document.getElementById('valCalibRx').textContent = calibOval.rx + ' px';
       document.getElementById('valCalibRy').textContent = calibOval.ry + ' px';
+      document.getElementById('valCalibRot').textContent = calibOval.rot + '°';
       document.getElementById('valCalibX').textContent = calibOval.x;
       document.getElementById('valCalibY').textContent = calibOval.y;
     }
@@ -1492,6 +1521,7 @@
     function updateCalibFromSliders() {
       calibOval.rx = parseInt(document.getElementById('rangeCalibRx').value, 10);
       calibOval.ry = parseInt(document.getElementById('rangeCalibRy').value, 10);
+      calibOval.rot = parseInt(document.getElementById('rangeCalibRot').value, 10);
       calibOval.x = parseInt(document.getElementById('rangeCalibX').value, 10);
       calibOval.y = parseInt(document.getElementById('rangeCalibY').value, 10);
       syncCalibSliders();
@@ -1520,23 +1550,26 @@
       }
 
       calibCtx.save();
+      calibCtx.translate(calibOval.x, calibOval.y);
+      calibCtx.rotate((calibOval.rot * Math.PI) / 180);
+
       calibCtx.fillStyle = 'rgba(158, 42, 43, 0.18)';
       calibCtx.strokeStyle = '#9E2A2B';
       calibCtx.lineWidth = 4;
       calibCtx.setLineDash([10, 8]);
       calibCtx.beginPath();
-      calibCtx.ellipse(calibOval.x, calibOval.y, calibOval.rx, calibOval.ry, 0, 0, Math.PI * 2);
+      calibCtx.ellipse(0, 0, calibOval.rx, calibOval.ry, 0, 0, Math.PI * 2);
       calibCtx.fill();
       calibCtx.stroke();
 
-      // Fadenkreuz in der Oval-Mitte
+      // Fadenkreuz und Neigungsachse im gedrehten Oval
       calibCtx.setLineDash([]);
       calibCtx.lineWidth = 2;
       calibCtx.beginPath();
-      calibCtx.moveTo(calibOval.x - 16, calibOval.y);
-      calibCtx.lineTo(calibOval.x + 16, calibOval.y);
-      calibCtx.moveTo(calibOval.x, calibOval.y - 16);
-      calibCtx.lineTo(calibOval.x, calibOval.y + 16);
+      calibCtx.moveTo(-18, 0);
+      calibCtx.lineTo(18, 0);
+      calibCtx.moveTo(0, -18);
+      calibCtx.lineTo(0, 18);
       calibCtx.stroke();
       calibCtx.restore();
     }
@@ -1593,7 +1626,7 @@
       calibTemplate.oval_config = { ...calibOval };
       if (selectedTemplate && selectedTemplate.id === calibTemplate.id) {
         selectedTemplate.oval_config = { ...calibOval };
-        drawEditor();
+        drawEditor({ includeGuides: true });
       }
       showToast(`Oval für „${calibTemplate.name}“ gespeichert!`);
       await loadAllData();
