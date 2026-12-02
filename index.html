@@ -462,7 +462,7 @@
     }
 
     .group-roster {
-      max-height: 220px;
+      max-height: 260px;
       overflow-y: auto;
       border: 1px solid var(--border-soft);
       background: var(--bg);
@@ -472,19 +472,38 @@
       gap: 6px;
     }
 
-    .roster-row {
+    .roster-item-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      padding: 6px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 0.85rem;
+    }
+
+    .roster-item-wrap.excluded {
+      opacity: 0.5;
+    }
+
+    .roster-top {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 8px;
-      background: var(--surface);
-      border: 1px solid var(--border-soft);
-      padding: 6px 8px;
-      font-size: 0.85rem;
     }
 
-    .roster-row.excluded {
-      opacity: 0.5;
+    .roster-scale-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    .roster-scale-row input[type="range"] {
+      flex: 1;
+      margin: 0;
     }
 
     .group-preview-wrap {
@@ -860,7 +879,7 @@
     };
 
     // Group Photo Builder State
-    let groupItems = []; // { id, kuerzel, img, x, y, drawW, drawH, included, customMoved }
+    let groupItems = []; // { id, kuerzel, img, x, y, drawW, drawH, included, itemScale, customMoved }
     let customBackdropImg = null;
     let draggedGroupItem = null;
     let groupDragOffset = { x: 0, y: 0 };
@@ -1843,6 +1862,7 @@
             drawW: prev.drawW,
             drawH: prev.drawH,
             included: prev.included !== false,
+            itemScale: prev.itemScale !== undefined ? Number(prev.itemScale) : 1.0,
             customMoved: Boolean(prev.customMoved)
           });
           return;
@@ -1858,6 +1878,7 @@
           drawW: 160,
           drawH: 213,
           included: true,
+          itemScale: 1.0,
           customMoved: false
         });
         img.onerror = () => res(null);
@@ -1882,8 +1903,13 @@
       roster.innerHTML = '';
       groupItems.forEach(item => {
         const isInc = item.included !== false;
-        const row = document.createElement('div');
-        row.className = 'roster-row' + (isInc ? '' : ' excluded');
+        const scaleVal = item.itemScale !== undefined ? item.itemScale : 1.0;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'roster-item-wrap' + (isInc ? '' : ' excluded');
+
+        const top = document.createElement('div');
+        top.className = 'roster-top';
 
         const label = document.createElement('span');
         label.style.fontWeight = '600';
@@ -1895,10 +1921,63 @@
         btn.textContent = isInc ? 'Entfernen' : 'Hinzufügen';
         btn.onclick = () => toggleGroupItemIncluded(item.id);
 
-        row.appendChild(label);
-        row.appendChild(btn);
-        roster.appendChild(row);
+        top.appendChild(label);
+        top.appendChild(btn);
+        wrap.appendChild(top);
+
+        if (isInc) {
+          const scaleRow = document.createElement('div');
+          scaleRow.className = 'roster-scale-row';
+
+          const txt = document.createElement('span');
+          txt.textContent = 'Größe:';
+
+          const slider = document.createElement('input');
+          slider.type = 'range';
+          slider.min = '0.3';
+          slider.max = '2.5';
+          slider.step = '0.05';
+          slider.value = scaleVal;
+
+          const pct = document.createElement('span');
+          pct.style.minWidth = '38px';
+          pct.style.textAlign = 'right';
+          pct.style.fontWeight = '600';
+          pct.textContent = Math.round(scaleVal * 100) + '%';
+
+          slider.oninput = () => {
+            const nextScale = parseFloat(slider.value);
+            pct.textContent = Math.round(nextScale * 100) + '%';
+            setSingleGroupItemScale(item.id, nextScale);
+          };
+
+          scaleRow.appendChild(txt);
+          scaleRow.appendChild(slider);
+          scaleRow.appendChild(pct);
+          wrap.appendChild(scaleRow);
+        }
+
+        roster.appendChild(wrap);
       });
+    }
+
+    function setSingleGroupItemScale(id, nextScale) {
+      const item = groupItems.find(it => String(it.id) === String(id));
+      if (!item) return;
+
+      const anchorCenterX = item.x + item.drawW / 2;
+      const anchorBottomY = item.y + item.drawH;
+      const currentScale = item.itemScale || 1.0;
+      const ratio = nextScale / currentScale;
+
+      item.itemScale = nextScale;
+      item.drawW = item.drawW * ratio;
+      item.drawH = item.drawH * ratio;
+      item.x = anchorCenterX - item.drawW / 2;
+      item.y = anchorBottomY - item.drawH;
+      item.customMoved = true;
+
+      redrawGroupCanvas();
     }
 
     function toggleGroupItemIncluded(id) {
@@ -1949,7 +2028,8 @@
 
         const maxH = rowH * 0.86 * userScale;
         const maxW = slotW * 0.94 * userScale;
-        const scale = Math.min(maxW / item.img.width, maxH / item.img.height);
+        const individualFactor = item.itemScale !== undefined ? item.itemScale : 1.0;
+        const scale = Math.min(maxW / item.img.width, maxH / item.img.height) * individualFactor;
 
         const oldCenterX = item.x + item.drawW / 2;
         const oldBaseY = item.y + item.drawH;
