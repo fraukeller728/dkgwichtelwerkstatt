@@ -473,23 +473,23 @@
     }
 
     .group-roster {
-      max-height: 260px;
+      max-height: 300px;
       overflow-y: auto;
       border: 1px solid var(--border-soft);
       background: var(--bg);
       padding: 8px;
       display: flex;
       flex-direction: column;
-      gap: 6px;
+      gap: 8px;
     }
 
     .roster-item-wrap {
       background: var(--surface);
       border: 1px solid var(--border-soft);
-      padding: 6px 8px;
+      padding: 8px;
       display: flex;
       flex-direction: column;
-      gap: 5px;
+      gap: 6px;
       font-size: 0.85rem;
     }
 
@@ -514,6 +514,31 @@
 
     .roster-scale-row input[type="range"] {
       flex: 1;
+      margin: 0;
+    }
+
+    .roster-pos-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+
+    .roster-pos-field {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .roster-pos-label {
+      display: flex;
+      justify-content: space-between;
+      font-weight: 600;
+    }
+
+    .roster-pos-field input[type="range"] {
+      width: 100%;
       margin: 0;
     }
 
@@ -666,9 +691,16 @@
           <input type="text" id="inputKuerzel" placeholder="z. B. LK oder Max M." maxlength="15">
         </div>
 
-        <button type="button" id="btnSaveCreation" class="primary" style="width: 100%; padding: 14px;" onclick="saveCreation()">
-          Fertigen Wichtel speichern
-        </button>
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <button type="button" id="btnSaveCreation" class="primary" style="width: 100%; padding: 14px;" onclick="saveCreation()">
+            Für Gruppenbild speichern
+          </button>
+
+          <button type="button" id="btnDownloadOwnDevice" style="width: 100%; padding: 12px;" disabled onclick="downloadSavedOwnWichtel()">
+            Auf Gerät speichern (PNG)
+          </button>
+        </div>
+        <p id="deviceDownloadHint" class="hint-text">Speichere deinen Wichtel zuerst fürs Gruppenbild, um ihn auf deinem Gerät herunterzuladen.</p>
       </div>
     </section>
 
@@ -705,7 +737,7 @@
         <div class="group-layout">
           <div class="panel">
             <h3>Kulisse &amp; Layout</h3>
-            <p class="hint-text" style="margin-bottom: 14px;">Ziehe einzelne Wichtel direkt im Bild an ihre Wunschposition.</p>
+            <p class="hint-text" style="margin-bottom: 14px;">Ziehe einzelne Wichtel direkt im Bild an ihre Wunschposition oder nutze die Regler unten.</p>
 
             <div class="control-group">
               <label for="selectBackdrop">Kulisse / Hintergrund</label>
@@ -731,7 +763,7 @@
 
             <div class="control-group">
               <label><span>Wichtel-Größe (für viele Wichtel)</span><span id="valGroupScale">45%</span></label>
-              <input type="range" id="rangeGroupScale" min="0.15" max="1.5" step="0.05" value="0.45" oninput="layoutGroupItems(true); redrawGroupCanvas();">
+              <input type="range" id="rangeGroupScale" min="0.15" max="1.5" step="0.05" value="0.45" oninput="layoutGroupItems(true); renderGroupRoster(); redrawGroupCanvas();">
             </div>
 
             <div class="control-group" style="display: flex; align-items: center; gap: 10px;">
@@ -750,7 +782,7 @@
             </div>
 
             <div style="display: flex; gap: 8px; margin-bottom: 10px;">
-              <button type="button" class="sm" style="flex: 1;" onclick="layoutGroupItems(false); redrawGroupCanvas();">Layout neu anordnen</button>
+              <button type="button" class="sm" style="flex: 1;" onclick="layoutGroupItems(false); renderGroupRoster(); redrawGroupCanvas();">Layout neu anordnen</button>
             </div>
 
             <button class="primary" style="width: 100%; margin-top: 4px;" onclick="downloadGroupImage()">
@@ -906,6 +938,7 @@
     let faceImgObj = null;
     let isAdminAuthenticated = false;
     let mediaStream = null;
+    let lastSavedOwnCreation = null; // { kuerzel, dataUrl }
 
     // Calibration State
     let calibTemplate = null;
@@ -1361,8 +1394,41 @@
     }
 
     // =========================================================================
-    // FERTIGEN WICHTEL SPEICHERN
+    // FERTIGEN WICHTEL SPEICHERN & DOWNLOAD NACH SPEICHERN (MIT KULISSE BILD 26)
     // =========================================================================
+    function getPreferredImage26BackdropValue() {
+      const match26 = customBackdrops.find(b => /\b26\b/.test(String(b.name || '')));
+      if (match26) return 'custom:' + match26.id;
+
+      const selectedBg = document.getElementById('selectBackdrop')?.value;
+      if (selectedBg && selectedBg.startsWith('custom:')) return selectedBg;
+
+      if (customBackdrops.length > 0) return 'custom:' + customBackdrops[0].id;
+      return selectedBg || 'forest';
+    }
+
+    function buildCompositeOnBackdrop(wichtelSourceCanvas, backdropType) {
+      const W = 1920;
+      const H = 1080;
+      const expCanvas = document.createElement('canvas');
+      expCanvas.width = W;
+      expCanvas.height = H;
+      const eCtx = expCanvas.getContext('2d');
+
+      drawBackdrop(eCtx, W, H, backdropType);
+
+      const maxH = H * 0.72;
+      const maxW = W * 0.45;
+      const scale = Math.min(maxW / wichtelSourceCanvas.width, maxH / wichtelSourceCanvas.height);
+      const drawW = wichtelSourceCanvas.width * scale;
+      const drawH = wichtelSourceCanvas.height * scale;
+      const x = (W - drawW) / 2;
+      const y = (H - drawH) / 2 - 15;
+
+      eCtx.drawImage(wichtelSourceCanvas, x, y, drawW, drawH);
+      return expCanvas;
+    }
+
     async function saveCreation() {
       if (!supabaseClient) {
         showToast('Bitte zuerst Supabase konfigurieren.');
@@ -1385,6 +1451,7 @@
 
       try {
         drawEditor({ includeGuides: false });
+        const ownPngDataUrl = editorCanvas.toDataURL('image/png');
         const blob = await new Promise(resolve => editorCanvas.toBlob(resolve, 'image/png'));
         drawEditor({ includeGuides: true });
 
@@ -1407,6 +1474,16 @@
 
         if (dbErr) throw dbErr;
 
+        lastSavedOwnCreation = {
+          kuerzel: kuerzel,
+          dataUrl: ownPngDataUrl
+        };
+
+        const dlBtn = document.getElementById('btnDownloadOwnDevice');
+        const dlHint = document.getElementById('deviceDownloadHint');
+        if (dlBtn) dlBtn.disabled = false;
+        if (dlHint) dlHint.textContent = `Bereit: Dein Wichtel „${kuerzel}“ kann jetzt auf deinem Gerät gespeichert werden.`;
+
         showToast(`Wichtel für „${kuerzel}“ erfolgreich gespeichert!`);
         document.getElementById('inputKuerzel').value = '';
         faceImgObj = null;
@@ -1417,8 +1494,29 @@
         showToast('Fehler beim Speichern: ' + err.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Fertigen Wichtel speichern';
+        btn.textContent = 'Für Gruppenbild speichern';
       }
+    }
+
+    function downloadSavedOwnWichtel() {
+      if (!lastSavedOwnCreation || !lastSavedOwnCreation.dataUrl) {
+        showToast('Bitte speichere deinen Wichtel zuerst fürs Gruppenbild.');
+        return;
+      }
+
+      const safeKuerzel = String(lastSavedOwnCreation.kuerzel || 'Wichtel').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const backdropType = getPreferredImage26BackdropValue();
+
+      const wichtelImg = new Image();
+      wichtelImg.onload = () => {
+        const composite = buildCompositeOnBackdrop(wichtelImg, backdropType);
+        const link = document.createElement('a');
+        link.download = `Wichtel_${safeKuerzel}.png`;
+        link.href = composite.toDataURL('image/png');
+        link.click();
+        showToast(`Wichtel „${lastSavedOwnCreation.kuerzel}“ auf dein Gerät heruntergeladen.`);
+      };
+      wichtelImg.src = lastSavedOwnCreation.dataUrl;
     }
 
     // =========================================================================
@@ -2157,8 +2255,8 @@
       })));
 
       groupItems = loaded.filter(Boolean);
-      renderGroupRoster();
       layoutGroupItems(true);
+      renderGroupRoster();
     }
 
     function renderGroupRoster() {
@@ -2226,6 +2324,75 @@
           scaleRow.appendChild(slider);
           scaleRow.appendChild(pct);
           wrap.appendChild(scaleRow);
+
+          const posRow = document.createElement('div');
+          posRow.className = 'roster-pos-row';
+
+          const minX = -Math.round(item.drawW * 0.4);
+          const maxX = Math.max(minX + 10, Math.round(groupCanvas.width - item.drawW * 0.6));
+          const curX = Math.max(minX, Math.min(maxX, Math.round(item.x || 0)));
+
+          const xField = document.createElement('div');
+          xField.className = 'roster-pos-field';
+          const xLabel = document.createElement('div');
+          xLabel.className = 'roster-pos-label';
+          const xTitle = document.createElement('span');
+          xTitle.textContent = 'Pos. X';
+          const xVal = document.createElement('span');
+          xVal.textContent = curX + 'px';
+          xLabel.appendChild(xTitle);
+          xLabel.appendChild(xVal);
+
+          const xSlider = document.createElement('input');
+          xSlider.type = 'range';
+          xSlider.min = String(minX);
+          xSlider.max = String(maxX);
+          xSlider.step = '2';
+          xSlider.value = String(curX);
+
+          xSlider.oninput = () => {
+            const nextX = parseInt(xSlider.value, 10);
+            xVal.textContent = nextX + 'px';
+            setSingleGroupItemPos(item.id, nextX, null);
+          };
+
+          xField.appendChild(xLabel);
+          xField.appendChild(xSlider);
+
+          const minY = -40;
+          const maxY = Math.max(minY + 10, Math.round(groupCanvas.height - item.drawH * 0.5));
+          const curY = Math.max(minY, Math.min(maxY, Math.round(item.y || 0)));
+
+          const yField = document.createElement('div');
+          yField.className = 'roster-pos-field';
+          const yLabel = document.createElement('div');
+          yLabel.className = 'roster-pos-label';
+          const yTitle = document.createElement('span');
+          yTitle.textContent = 'Pos. Y';
+          const yVal = document.createElement('span');
+          yVal.textContent = curY + 'px';
+          yLabel.appendChild(yTitle);
+          yLabel.appendChild(yVal);
+
+          const ySlider = document.createElement('input');
+          ySlider.type = 'range';
+          ySlider.min = String(minY);
+          ySlider.max = String(maxY);
+          ySlider.step = '2';
+          ySlider.value = String(curY);
+
+          ySlider.oninput = () => {
+            const nextY = parseInt(ySlider.value, 10);
+            yVal.textContent = nextY + 'px';
+            setSingleGroupItemPos(item.id, null, nextY);
+          };
+
+          yField.appendChild(yLabel);
+          yField.appendChild(ySlider);
+
+          posRow.appendChild(xField);
+          posRow.appendChild(yField);
+          wrap.appendChild(posRow);
         }
 
         roster.appendChild(wrap);
@@ -2251,12 +2418,33 @@
       redrawGroupCanvas();
     }
 
+    function setSingleGroupItemPos(id, nextX, nextY) {
+      const item = groupItems.find(it => String(it.id) === String(id));
+      if (!item) return;
+
+      if (nextX !== null && !Number.isNaN(nextX)) {
+        item.x = nextX;
+      }
+      if (nextY !== null && !Number.isNaN(nextY)) {
+        item.y = nextY;
+      }
+      item.customMoved = true;
+
+      const idx = groupItems.indexOf(item);
+      if (idx !== -1 && idx !== groupItems.length - 1) {
+        groupItems.splice(idx, 1);
+        groupItems.push(item);
+      }
+
+      redrawGroupCanvas();
+    }
+
     function toggleGroupItemIncluded(id) {
       const target = groupItems.find(it => String(it.id) === String(id));
       if (!target) return;
       target.included = target.included === false ? true : false;
-      renderGroupRoster();
       layoutGroupItems(true);
+      renderGroupRoster();
       redrawGroupCanvas();
     }
 
@@ -2264,8 +2452,8 @@
       groupItems.forEach(it => {
         it.included = included;
       });
-      renderGroupRoster();
       layoutGroupItems(true);
+      renderGroupRoster();
       redrawGroupCanvas();
     }
 
@@ -2424,6 +2612,7 @@
         if (draggedGroupItem) {
           draggedGroupItem = null;
           groupCanvas.classList.remove('dragging');
+          renderGroupRoster();
         }
       };
 
