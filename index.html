@@ -370,7 +370,7 @@
 
     .admin-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
       gap: 16px;
     }
 
@@ -406,6 +406,17 @@
       align-items: center;
       font-weight: 700;
       font-size: 0.95rem;
+      gap: 6px;
+    }
+
+    .card-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .card-actions-row {
+      display: flex;
       gap: 6px;
     }
 
@@ -543,7 +554,7 @@
       border: 1px solid var(--border);
       padding: 28px;
       width: 100%;
-      max-width: 380px;
+      max-width: 400px;
     }
 
     .toast {
@@ -679,9 +690,12 @@
 
       <!-- Tab 1: Creations Gallery -->
       <div id="adminTabCreations">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; flex-wrap: wrap; gap: 10px;">
           <p style="margin: 0; color: var(--muted); font-size: 0.9rem;">Alle eingereichten Wichtel sortiert nach Kürzel.</p>
-          <button class="sm" onclick="loadAllData()">Aktualisieren</button>
+          <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+            <button type="button" class="primary sm" onclick="downloadAllCreations()">Alle auf einmal herunterladen</button>
+            <button type="button" class="sm" onclick="loadAllData()">Aktualisieren</button>
+          </div>
         </div>
         <div id="adminCreationsGrid" class="admin-grid"></div>
       </div>
@@ -701,14 +715,13 @@
                 <option value="fireplace">Kaminzimmer mit Lichterkette</option>
                 <option value="snowday">Winterwunderland am Tag</option>
                 <option value="clean">Klassisch Weiß (Neutral)</option>
-                <option value="custom">Eigenes Hintergrundbild...</option>
               </select>
             </div>
 
-            <div id="customBgControls" class="control-group hidden">
-              <label for="customBgInput">Eigenes Hintergrundbild wählen</label>
+            <div class="control-group">
+              <label for="customBgInput">Eigenes Hintergrundbild hochladen (erscheint oben im Menü)</label>
               <input type="file" id="customBgInput" accept="image/*" onchange="handleCustomBackdropUpload(event)" style="font-size: 0.85rem;">
-              <div id="customBgName" class="hint-text">Kein eigenes Bild ausgewählt.</div>
+              <div id="customBgName" class="hint-text">Noch kein eigenes Bild hochgeladen.</div>
             </div>
 
             <div class="control-group">
@@ -835,6 +848,30 @@
     </div>
   </div>
 
+  <!-- Single Wichtel with Backdrops Modal -->
+  <div id="creationBgModal" class="modal-backdrop hidden">
+    <div class="modal-box">
+      <span class="step-label">Einzel-Download mit Kulisse</span>
+      <h2 id="bgModalTitle" style="margin-bottom: 10px;">Wichtel herunterladen</h2>
+      <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 14px;">Wähle den Hintergrund für den Export:</p>
+
+      <div class="control-group">
+        <label for="singleBgSelect">Hintergrund</label>
+        <select id="singleBgSelect"></select>
+      </div>
+
+      <div class="control-group" style="display: flex; align-items: center; gap: 10px;">
+        <input type="checkbox" id="chkSingleShowKuerzel" checked style="width: 18px; height: 18px;">
+        <label for="chkSingleShowKuerzel" style="margin: 0; cursor: pointer;">Kürzel mit ausgeben</label>
+      </div>
+
+      <div style="display: flex; gap: 10px; margin-top: 18px; justify-content: flex-end;">
+        <button type="button" onclick="closeCreationBgModal()">Schließen</button>
+        <button type="button" class="primary" onclick="confirmSingleCreationBgDownload()">PNG herunterladen</button>
+      </div>
+    </div>
+  </div>
+
   <div id="toast" class="toast"></div>
 
   <script>
@@ -845,6 +882,14 @@
     const SUPABASE_ANON_KEY = 'sb_publishable_eqsr3MJv7CuOjN0udIeb1Q_Ga5FCujU';
     const ADMIN_PASSWORD = 'klrwei';
     const DEFAULT_OVAL = { x: 450, y: 340, rx: 85, ry: 135, rot: 0, ear: 18, jaw: 58 };
+    const CUSTOM_BG_STORAGE_KEY = 'wichtel_custom_backdrops_v1';
+    const BUILTIN_BACKDROPS = [
+      { value: 'forest', label: 'Verschneiter Tannenwald (Nacht)' },
+      { value: 'workshop', label: 'Gemütliche Wichtelwerkstatt' },
+      { value: 'fireplace', label: 'Kaminzimmer mit Lichterkette' },
+      { value: 'snowday', label: 'Winterwunderland am Tag' },
+      { value: 'clean', label: 'Klassisch Weiß (Neutral)' }
+    ];
     // =========================================================================
 
     let supabaseClient = null;
@@ -878,9 +923,12 @@
       mirror: false
     };
 
+    // Custom Backdrops State: { id, name, dataUrl, img }
+    let customBackdrops = [];
+    let activeSingleBgCreation = null;
+
     // Group Photo Builder State
     let groupItems = []; // { id, kuerzel, img, x, y, drawW, drawH, included, itemScale, customMoved }
-    let customBackdropImg = null;
     let draggedGroupItem = null;
     let groupDragOffset = { x: 0, y: 0 };
 
@@ -899,6 +947,7 @@
       setupCanvasGestures();
       setupCalibDrag();
       setupGroupCanvasDrag();
+      restoreCustomBackdrops();
       drawEditor({ includeGuides: true });
       if (supabaseClient) {
         loadAllData();
@@ -1415,6 +1464,7 @@
         document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('active', t === tab);
       });
       if (tab === 'group') {
+        populateBackdropDropdown();
         await prepareGroupItems();
         redrawGroupCanvas();
       }
@@ -1788,7 +1838,7 @@
     }
 
     // =========================================================================
-    // ADMIN: ALLE GESPEICHERTEN WICHTEL ANSEHEN
+    // ADMIN: ALLE GESPEICHERTEN WICHTEL, EINZEL-KULISSEN & BATCH-DOWNLOAD
     // =========================================================================
     function renderAdminCreations() {
       const grid = document.getElementById('adminCreationsGrid');
@@ -1804,14 +1854,162 @@
           <div class="card-img-wrap"><img src="${cr.image_url}" alt="${cr.kuerzel}"></div>
           <div class="card-meta">
             <span>${cr.kuerzel}</span>
-            <div style="display:flex; gap: 4px;">
-              <a href="${cr.image_url}" download="Wichtel_${cr.kuerzel}.png" target="_blank" class="btn sm" style="text-decoration:none;">PNG</a>
-              <button class="danger sm" onclick="deleteCreation('${cr.id}')">×</button>
+            <button type="button" class="danger sm" onclick="deleteCreation('${cr.id}')">×</button>
+          </div>
+          <div class="card-actions">
+            <div class="card-actions-row">
+              <a href="${cr.image_url}" download="Wichtel_${cr.kuerzel}.png" target="_blank" class="btn sm" style="flex: 1; text-decoration:none;">PNG</a>
+              <button type="button" class="sm" style="flex: 1;" onclick="openCreationBgModal('${cr.id}')">Mit Kulisse</button>
             </div>
           </div>
         `;
         grid.appendChild(card);
       });
+    }
+
+    function openCreationBgModal(creationId) {
+      const cr = creations.find(c => String(c.id) === String(creationId));
+      if (!cr) return;
+      activeSingleBgCreation = cr;
+      document.getElementById('bgModalTitle').textContent = `Wichtel: ${cr.kuerzel}`;
+
+      const sel = document.getElementById('singleBgSelect');
+      sel.innerHTML = '';
+
+      customBackdrops.forEach(bg => {
+        const opt = document.createElement('option');
+        opt.value = 'custom:' + bg.id;
+        opt.textContent = 'Eigenes Bild: ' + bg.name;
+        sel.appendChild(opt);
+      });
+
+      BUILTIN_BACKDROPS.forEach(bg => {
+        const opt = document.createElement('option');
+        opt.value = bg.value;
+        opt.textContent = bg.label;
+        sel.appendChild(opt);
+      });
+
+      const currentGroupBg = document.getElementById('selectBackdrop').value;
+      if (Array.from(sel.options).some(o => o.value === currentGroupBg)) {
+        sel.value = currentGroupBg;
+      }
+
+      document.getElementById('creationBgModal').classList.remove('hidden');
+    }
+
+    function closeCreationBgModal() {
+      document.getElementById('creationBgModal').classList.add('hidden');
+      activeSingleBgCreation = null;
+    }
+
+    function loadImageFromUrl(url) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = url;
+      });
+    }
+
+    async function confirmSingleCreationBgDownload() {
+      if (!activeSingleBgCreation) return;
+      const backdropType = document.getElementById('singleBgSelect').value;
+      const showKuerzel = document.getElementById('chkSingleShowKuerzel').checked;
+      const cr = activeSingleBgCreation;
+
+      try {
+        const wichtelImg = await loadImageFromUrl(cr.image_url);
+        const W = 1920;
+        const H = 1080;
+        const expCanvas = document.createElement('canvas');
+        expCanvas.width = W;
+        expCanvas.height = H;
+        const eCtx = expCanvas.getContext('2d');
+
+        drawBackdrop(eCtx, W, H, backdropType);
+
+        const maxH = H * 0.72;
+        const maxW = W * 0.45;
+        const scale = Math.min(maxW / wichtelImg.width, maxH / wichtelImg.height);
+        const drawW = wichtelImg.width * scale;
+        const drawH = wichtelImg.height * scale;
+        const x = (W - drawW) / 2;
+        const y = (H - drawH) / 2 - 15;
+
+        eCtx.drawImage(wichtelImg, x, y, drawW, drawH);
+
+        if (showKuerzel) {
+          const centerX = x + drawW / 2;
+          const baseY = y + drawH;
+          const badgeH = 44;
+          eCtx.save();
+          eCtx.font = '700 28px "Plus Jakarta Sans", sans-serif';
+          const textW = Math.max(120, Math.min(drawW + 24, eCtx.measureText(cr.kuerzel).width + 32));
+          eCtx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+          eCtx.fillRect(centerX - textW / 2, baseY + 10, textW, badgeH);
+          eCtx.strokeStyle = '#18221D';
+          eCtx.lineWidth = 2;
+          eCtx.strokeRect(centerX - textW / 2, baseY + 10, textW, badgeH);
+
+          eCtx.fillStyle = '#18221D';
+          eCtx.textAlign = 'center';
+          eCtx.fillText(cr.kuerzel, centerX, baseY + 10 + badgeH * 0.72, textW - 12);
+          eCtx.restore();
+        }
+
+        const safeKuerzel = String(cr.kuerzel || 'Wichtel').replace(/[^a-zA-Z0-9_-]/g, '_');
+        const safeBg = backdropType.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const link = document.createElement('a');
+        link.download = `Wichtel_${safeKuerzel}_${safeBg}.png`;
+        link.href = expCanvas.toDataURL('image/png');
+        link.click();
+
+        showToast(`Wichtel „${cr.kuerzel}“ mit Kulisse heruntergeladen.`);
+        closeCreationBgModal();
+      } catch (err) {
+        console.error(err);
+        showToast('Download mit Kulisse fehlgeschlagen.');
+      }
+    }
+
+    async function downloadAllCreations() {
+      if (!creations || creations.length === 0) {
+        showToast('Keine gespeicherten Wichtel zum Herunterladen vorhanden.');
+        return;
+      }
+
+      showToast(`Starte Download von ${creations.length} Wichteln...`);
+
+      for (let i = 0; i < creations.length; i++) {
+        const cr = creations[i];
+        const safeKuerzel = String(cr.kuerzel || `Wichtel_${i + 1}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+        const fileName = `Wichtel_${safeKuerzel}_${i + 1}.png`;
+
+        try {
+          const resp = await fetch(cr.image_url);
+          const blob = await resp.blob();
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = fileName;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 2500);
+        } catch (err) {
+          const link = document.createElement('a');
+          link.href = cr.image_url;
+          link.download = fileName;
+          link.target = '_blank';
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+        }
+
+        await new Promise(r => setTimeout(r, 220));
+      }
     }
 
     async function deleteCreation(id) {
@@ -1822,12 +2020,71 @@
     }
 
     // =========================================================================
-    // ADMIN: GRUPPENBILD (VERSCHIEBBAR, GRÖSSE FÜR ~50 WICHTEL & AUSWAHL)
+    // ADMIN: EIGENE HINTERGRÜNDE & GRUPPENBILD
     // =========================================================================
+    function restoreCustomBackdrops() {
+      try {
+        const raw = localStorage.getItem(CUSTOM_BG_STORAGE_KEY);
+        if (!raw) {
+          populateBackdropDropdown();
+          return;
+        }
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          customBackdrops = parsed.map(item => {
+            const img = new Image();
+            img.onload = () => {
+              if (!document.getElementById('adminTabGroup').classList.contains('hidden')) {
+                redrawGroupCanvas();
+              }
+            };
+            img.src = item.dataUrl;
+            return { id: item.id, name: item.name, dataUrl: item.dataUrl, img };
+          });
+          document.getElementById('customBgName').textContent = `${customBackdrops.length} eigenes Bild gespeichert.`;
+        }
+      } catch (err) {
+        console.warn('Eigene Hintergründe konnten nicht aus localStorage geladen werden:', err);
+      }
+      populateBackdropDropdown();
+    }
+
+    function persistCustomBackdrops() {
+      try {
+        const slim = customBackdrops.map(b => ({ id: b.id, name: b.name, dataUrl: b.dataUrl }));
+        localStorage.setItem(CUSTOM_BG_STORAGE_KEY, JSON.stringify(slim));
+      } catch (err) {
+        console.warn('Speicherlimit für eigene Hintergründe erreicht, bleibt für aktuelle Sitzung aktiv.');
+      }
+    }
+
+    function populateBackdropDropdown(selectValue = null) {
+      const sel = document.getElementById('selectBackdrop');
+      const prevVal = selectValue || sel.value || 'forest';
+      sel.innerHTML = '';
+
+      customBackdrops.forEach(bg => {
+        const opt = document.createElement('option');
+        opt.value = 'custom:' + bg.id;
+        opt.textContent = 'Eigenes Bild: ' + bg.name;
+        sel.appendChild(opt);
+      });
+
+      BUILTIN_BACKDROPS.forEach(bg => {
+        const opt = document.createElement('option');
+        opt.value = bg.value;
+        opt.textContent = bg.label;
+        sel.appendChild(opt);
+      });
+
+      if (Array.from(sel.options).some(o => o.value === prevVal)) {
+        sel.value = prevVal;
+      } else if (sel.options.length > 0) {
+        sel.value = sel.options[0].value;
+      }
+    }
+
     function handleBackdropChange() {
-      const val = document.getElementById('selectBackdrop').value;
-      const customBox = document.getElementById('customBgControls');
-      customBox.classList.toggle('hidden', val !== 'custom');
       redrawGroupCanvas();
     }
 
@@ -1836,15 +2093,29 @@
       if (!file) return;
       const reader = new FileReader();
       reader.onload = (ev) => {
+        const dataUrl = ev.target.result;
         const img = new Image();
         img.onload = () => {
-          customBackdropImg = img;
-          document.getElementById('customBgName').textContent = file.name;
+          const cleanName = file.name.replace(/\.[^/.]+$/, '');
+          const id = 'bg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+          customBackdrops.unshift({ id, name: cleanName, dataUrl, img });
+          persistCustomBackdrops();
+          populateBackdropDropdown('custom:' + id);
+          document.getElementById('customBgName').textContent = `Aktiv im Menü: ${cleanName}`;
+          e.target.value = '';
           redrawGroupCanvas();
+          showToast(`Hintergrund „${cleanName}“ ins Menü eingefügt.`);
         };
-        img.src = ev.target.result;
+        img.src = dataUrl;
       };
       reader.readAsDataURL(file);
+    }
+
+    function getCustomBackdropImage(backdropValue) {
+      if (!backdropValue || !backdropValue.startsWith('custom:')) return null;
+      const id = backdropValue.slice('custom:'.length);
+      const found = customBackdrops.find(b => String(b.id) === String(id));
+      return found && found.img ? found.img : null;
     }
 
     async function prepareGroupItems() {
@@ -2008,7 +2279,6 @@
       const count = active.length;
       if (count === 0) return;
 
-      // Automatische Zeilen-/Spaltenaufteilung für bis zu 50+ Wichtel
       const cols = Math.max(1, Math.ceil(Math.sqrt(count * (W / (H * 0.78)))));
       const rows = Math.max(1, Math.ceil(count / cols));
       const topOffset = title ? 145 : 55;
@@ -2064,7 +2334,7 @@
         groupCtx.save();
         groupCtx.font = '700 62px "Fraunces", Georgia, serif';
         groupCtx.textAlign = 'center';
-        const isDarkBg = backdrop === 'forest' || backdrop === 'fireplace' || backdrop === 'custom';
+        const isDarkBg = backdrop === 'forest' || backdrop === 'fireplace' || String(backdrop).startsWith('custom:');
         groupCtx.fillStyle = isDarkBg ? '#FFFDF8' : '#1B4332';
         groupCtx.shadowColor = 'rgba(0,0,0,0.45)';
         groupCtx.shadowBlur = 12;
@@ -2163,8 +2433,9 @@
 
     function drawBackdrop(gCtx, W, H, type) {
       gCtx.save();
-      if (type === 'custom' && customBackdropImg) {
-        const imgRatio = customBackdropImg.width / customBackdropImg.height;
+      const customImg = getCustomBackdropImage(type);
+      if (customImg && customImg.naturalWidth > 0) {
+        const imgRatio = customImg.width / customImg.height;
         const canvasRatio = W / H;
         let drawW, drawH, drawX, drawY;
         if (imgRatio > canvasRatio) {
@@ -2178,7 +2449,7 @@
           drawX = 0;
           drawY = (H - drawH) / 2;
         }
-        gCtx.drawImage(customBackdropImg, drawX, drawY, drawW, drawH);
+        gCtx.drawImage(customImg, drawX, drawY, drawW, drawH);
       } else if (type === 'clean') {
         gCtx.fillStyle = '#FFFFFF';
         gCtx.fillRect(0, 0, W, H);
