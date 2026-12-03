@@ -2631,19 +2631,31 @@
     }
 
     function ensurePresetBackdrop26() {
-      if (!PRESET_BACKDROP_26_DATA_URL) return;
-      const exists = customBackdrops.some(b =>
-        b.id === PRESET_BACKDROP_26_ID || String(b.name || '').trim() === PRESET_BACKDROP_26_NAME
-      );
-      if (!exists) {
-        customBackdrops.unshift(createBackdropEntry({
-          id: PRESET_BACKDROP_26_ID,
-          name: PRESET_BACKDROP_26_NAME,
-          dataUrl: PRESET_BACKDROP_26_DATA_URL,
-          preset: true
-        }));
-      }
+  const exists = customBackdrops.some(b =>
+    b.id === PRESET_BACKDROP_26_ID || String(b.name || '').trim() === PRESET_BACKDROP_26_NAME
+  );
+  if (exists) return;
+
+  const img = new Image();
+  img.onload = () => {
+    if (!document.getElementById('adminTabGroup').classList.contains('hidden')) {
+      redrawGroupCanvas();
     }
+    if (!document.getElementById('adminTabStage').classList.contains('hidden')) {
+      redrawStageKulisseCanvas();
+    }
+  };
+  img.src = './26.jpg';
+
+  customBackdrops.unshift({
+    id: PRESET_BACKDROP_26_ID,
+    name: PRESET_BACKDROP_26_NAME,
+    dataUrl: './26.jpg',
+    img,
+    preset: true
+  });
+  populateBackdropDropdown('custom:' + PRESET_BACKDROP_26_ID);
+}
 
     function restoreCustomBackdrops() {
       try {
