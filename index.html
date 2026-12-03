@@ -856,7 +856,7 @@
             </p>
 
             <div class="control-group">
-              <label for="stageBackdropSelect">Kulisse</label>
+              <label for="stageBackdropSelect">Kulisse (Bild 26)</label>
               <select id="stageBackdropSelect" onchange="redrawStageKulisseCanvas()"></select>
             </div>
 
@@ -1005,24 +1005,6 @@
     </div>
   </div>
 
-  <!-- Mobile Image Save / Share Modal -->
-  <div id="mobileSaveModal" class="modal-backdrop hidden">
-    <div class="modal-box">
-      <span class="step-label">Handy-Download</span>
-      <h2 style="margin-bottom: 8px;">Dein Wichtel ist fertig</h2>
-      <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 14px;">
-        Falls kein automatischer Download startet, halte das Bild gedrückt („In Fotos sichern“ / „Bild speichern“) oder nutze „Teilen“.
-      </p>
-      <div style="border: 1px solid var(--border); background: var(--bg); padding: 8px; margin-bottom: 14px; text-align: center;">
-        <img id="mobilePreviewImg" alt="Fertiger Wichtel" style="max-width: 100%; max-height: 260px; display: inline-block;">
-      </div>
-      <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;">
-        <button type="button" id="btnMobileShare" class="primary hidden" onclick="shareCurrentMobileBlob()">Teilen / Sichern</button>
-        <button type="button" onclick="closeMobileSaveModal()">Schließen</button>
-      </div>
-    </div>
-  </div>
-
   <div id="toast" class="toast"></div>
 
   <script>
@@ -1058,8 +1040,7 @@
     let faceImgObj = null;
     let isAdminAuthenticated = false;
     let mediaStream = null;
-    let lastSavedOwnCreation = null; // { kuerzel, templateId, blob, dataUrl }
-    let mobilePendingShare = null; // { blob, fileName }
+    let lastSavedOwnCreation = null; // { kuerzel, templateId, blob }
 
     // Calibration State
     let calibTemplate = null;
@@ -1155,65 +1136,41 @@
       });
     }
 
-    function openMobileSaveModal(blob, dataUrl, fileName) {
-      mobilePendingShare = { blob, fileName };
-      const previewImg = document.getElementById('mobilePreviewImg');
-      previewImg.src = dataUrl;
-
-      const shareBtn = document.getElementById('btnMobileShare');
-      const file = new File([blob], fileName, { type: 'image/png' });
-      if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
-        shareBtn.classList.remove('hidden');
-      } else {
-        shareBtn.classList.add('hidden');
-      }
-
-      document.getElementById('mobileSaveModal').classList.remove('hidden');
-    }
-
-    function closeMobileSaveModal() {
-      document.getElementById('mobileSaveModal').classList.add('hidden');
-      mobilePendingShare = null;
-    }
-
-    async function shareCurrentMobileBlob() {
-      if (!mobilePendingShare) return;
-      try {
-        const file = new File([mobilePendingShare.blob], mobilePendingShare.fileName, { type: 'image/png' });
-        await navigator.share({
-          files: [file],
-          title: mobilePendingShare.fileName
-        });
-      } catch (err) {
-        if (err && err.name !== 'AbortError') {
-          showToast('Teilen fehlgeschlagen. Bitte das Bild gedrückt halten und speichern.');
-        }
-      }
-    }
-
-    function triggerMobileFriendlyDownload(blob, dataUrl, fileName) {
+    async function saveBlobToDevice(blob, fileName) {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.download = fileName;
-      link.rel = 'noopener';
+      link.style.display = 'none';
       document.body.appendChild(link);
 
+      let clicked = false;
       try {
         link.click();
+        clicked = true;
       } catch (err) {
-        console.warn('Direkter Klick-Download fehlgeschlagen:', err);
+        clicked = false;
       }
 
       setTimeout(() => {
         link.remove();
         setTimeout(() => URL.revokeObjectURL(url), 4000);
-      }, 250);
+      }, 400);
 
-      if (isMobileDevice()) {
-        setTimeout(() => {
-          openMobileSaveModal(blob, dataUrl, fileName);
-        }, 350);
+      if (isMobileDevice() && (!clicked || navigator.share)) {
+        try {
+          const file = new File([blob], fileName, { type: 'image/png' });
+          if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
+            await navigator.share({
+              files: [file],
+              title: fileName
+            });
+          }
+        } catch (err) {
+          if (err && err.name !== 'AbortError') {
+            window.open(url, '_blank');
+          }
+        }
       }
     }
 
@@ -1681,23 +1638,24 @@
     }
 
     // =========================================================================
-    // FERTIGEN WICHTEL SPEICHERN & DOWNLOAD NACH SPEICHERN (MIT KULISSE BILD 26)
+    // FERTIGEN WICHTEL SPEICHERN & DOWNLOAD AUF EIGENES GERÄT (BILD 26)
     // =========================================================================
-    function getPreferredImage26BackdropValue() {
+    function getImage26BackdropValue() {
       const match26 = customBackdrops.find(b => /\b26\b/.test(String(b.name || '')));
       if (match26) return 'custom:' + match26.id;
 
-      const stageBg = document.getElementById('stageBackdropSelect')?.value;
-      if (stageBg && stageBg.startsWith('custom:')) return stageBg;
+      if (customBackdrops.length >= 26) {
+        return 'custom:' + customBackdrops[25].id;
+      }
 
-      const groupBg = document.getElementById('selectBackdrop')?.value;
-      if (groupBg && groupBg.startsWith('custom:')) return groupBg;
+      const stageBg = document.getElementById('stageBackdropSelect')?.value;
+      if (stageBg) return stageBg;
 
       if (customBackdrops.length > 0) return 'custom:' + customBackdrops[0].id;
-      return groupBg || 'forest';
+      return 'forest';
     }
 
-    function buildCompositeOnBackdrop(wichtelSourceCanvas, backdropType, templateId = null) {
+    function buildCompositeOnBackdrop(wichtelSource, backdropType, templateId = null) {
       const W = 1920;
       const H = 1080;
       const expCanvas = document.createElement('canvas');
@@ -1707,16 +1665,16 @@
 
       drawBackdrop(eCtx, W, H, backdropType);
 
-      const cfg = getStageConfigForTemplate(templateId, wichtelSourceCanvas);
-      const baseScale = Math.min((W * 0.45) / wichtelSourceCanvas.width, (H * 0.72) / wichtelSourceCanvas.height);
+      const cfg = getStageConfigForTemplate(templateId, wichtelSource);
+      const baseScale = Math.min((W * 0.45) / wichtelSource.width, (H * 0.72) / wichtelSource.height);
       const scale = baseScale * (cfg.scale || 1.0);
-      const drawW = wichtelSourceCanvas.width * scale;
-      const drawH = wichtelSourceCanvas.height * scale;
+      const drawW = wichtelSource.width * scale;
+      const drawH = wichtelSource.height * scale;
 
       const x = typeof cfg.x === 'number' ? cfg.x : (W - drawW) / 2;
       const y = typeof cfg.y === 'number' ? cfg.y : (H - drawH) / 2 - 15;
 
-      eCtx.drawImage(wichtelSourceCanvas, x, y, drawW, drawH);
+      eCtx.drawImage(wichtelSource, x, y, drawW, drawH);
       return expCanvas;
     }
 
@@ -1743,21 +1701,7 @@
       try {
         drawEditor({ includeGuides: false });
         const blob = await canvasToBlobAsync(editorCanvas);
-        const backdropType = getPreferredImage26BackdropValue();
         const tplId = selectedTemplate ? selectedTemplate.id : null;
-
-        const wichtelImg = await new Promise((resolve, reject) => {
-          const img = new Image();
-          img.onload = () => resolve(img);
-          img.onerror = reject;
-          img.src = URL.createObjectURL(blob);
-        });
-
-        const compositeCanvas = buildCompositeOnBackdrop(wichtelImg, backdropType, tplId);
-        URL.revokeObjectURL(wichtelImg.src);
-
-        const compositeBlob = await canvasToBlobAsync(compositeCanvas);
-        const compositeDataUrl = compositeCanvas.toDataURL('image/png');
         drawEditor({ includeGuides: true });
 
         const safeKuerzel = kuerzel.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -1782,14 +1726,13 @@
         lastSavedOwnCreation = {
           kuerzel: kuerzel,
           templateId: tplId,
-          blob: compositeBlob,
-          dataUrl: compositeDataUrl
+          blob: blob
         };
 
         const dlBtn = document.getElementById('btnDownloadOwnDevice');
         const dlHint = document.getElementById('deviceDownloadHint');
         if (dlBtn) dlBtn.disabled = false;
-        if (dlHint) dlHint.textContent = `Bereit: Dein Wichtel „${kuerzel}“ kann jetzt auf deinem Gerät gespeichert werden.`;
+        if (dlHint) dlHint.textContent = `Bereit: Dein Wichtel „${kuerzel}“ kann jetzt mit Bild 26 heruntergeladen werden.`;
 
         showToast(`Wichtel für „${kuerzel}“ erfolgreich gespeichert!`);
         document.getElementById('inputKuerzel').value = '';
@@ -1805,7 +1748,7 @@
       }
     }
 
-    function downloadSavedOwnWichtel() {
+    async function downloadSavedOwnWichtel() {
       if (!lastSavedOwnCreation || !lastSavedOwnCreation.blob) {
         showToast('Bitte speichere deinen Wichtel zuerst fürs Gruppenbild.');
         return;
@@ -1813,8 +1756,27 @@
 
       const safeKuerzel = String(lastSavedOwnCreation.kuerzel || 'Wichtel').replace(/[^a-zA-Z0-9_-]/g, '_');
       const fileName = `Wichtel_${safeKuerzel}.png`;
-      triggerMobileFriendlyDownload(lastSavedOwnCreation.blob, lastSavedOwnCreation.dataUrl, fileName);
-      showToast(`Wichtel „${lastSavedOwnCreation.kuerzel}“ wird heruntergeladen.`);
+      const backdropType = getImage26BackdropValue();
+
+      const objUrl = URL.createObjectURL(lastSavedOwnCreation.blob);
+      try {
+        const wichtelImg = await new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = reject;
+          img.src = objUrl;
+        });
+
+        const compositeCanvas = buildCompositeOnBackdrop(wichtelImg, backdropType, lastSavedOwnCreation.templateId);
+        const compositeBlob = await canvasToBlobAsync(compositeCanvas);
+        await saveBlobToDevice(compositeBlob, fileName);
+        showToast(`Wichtel „${lastSavedOwnCreation.kuerzel}“ mit Bild 26 heruntergeladen.`);
+      } catch (err) {
+        console.error(err);
+        showToast('Download fehlgeschlagen.');
+      } finally {
+        URL.revokeObjectURL(objUrl);
+      }
     }
 
     // =========================================================================
@@ -1974,7 +1936,7 @@
     function redrawStageKulisseCanvas() {
       const W = stageKulisseCanvas.width;
       const H = stageKulisseCanvas.height;
-      const backdropType = document.getElementById('stageBackdropSelect')?.value || getPreferredImage26BackdropValue();
+      const backdropType = document.getElementById('stageBackdropSelect')?.value || getImage26BackdropValue();
 
       drawBackdrop(stageKulisseCtx, W, H, backdropType);
 
@@ -2568,8 +2530,7 @@
         const safeKuerzel = String(cr.kuerzel || 'Wichtel').replace(/[^a-zA-Z0-9_-]/g, '_');
         const safeBg = backdropType.replace(/[^a-zA-Z0-9_-]/g, '_');
         const blob = await canvasToBlobAsync(expCanvas);
-        const dataUrl = expCanvas.toDataURL('image/png');
-        triggerMobileFriendlyDownload(blob, dataUrl, `Wichtel_${safeKuerzel}_${safeBg}.png`);
+        await saveBlobToDevice(blob, `Wichtel_${safeKuerzel}_${safeBg}.png`);
 
         showToast(`Wichtel „${cr.kuerzel}“ mit Kulisse heruntergeladen.`);
         closeCreationBgModal();
@@ -2694,7 +2655,7 @@
 
     function populateBackdropDropdown(selectValue = null) {
       fillBackdropSelectElement(document.getElementById('selectBackdrop'), selectValue);
-      const preferredStageBg = selectValue || getPreferredImage26BackdropValue();
+      const preferredStageBg = selectValue || getImage26BackdropValue();
       fillBackdropSelectElement(document.getElementById('stageBackdropSelect'), preferredStageBg);
     }
 
