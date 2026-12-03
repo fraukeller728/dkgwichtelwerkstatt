@@ -1641,18 +1641,39 @@
     // FERTIGEN WICHTEL SPEICHERN & DOWNLOAD AUF EIGENES GERÄT (BILD 26)
     // =========================================================================
     function getImage26BackdropValue() {
-      const match26 = customBackdrops.find(b => /\b26\b/.test(String(b.name || '')));
+      // 1. Explizit nach "Eigenes Bild: 26" oder "26" im Namen suchen
+      const match26 = customBackdrops.find(b => {
+        const clean = String(b.name || '').trim();
+        return clean === '26' ||
+          clean === 'Eigenes Bild: 26' ||
+          /(?:^|[\s_-])26(?:$|[\s_-])/.test(clean);
+      });
       if (match26) return 'custom:' + match26.id;
 
+      // 2. Falls im stageBackdropSelect bereits ein "custom:"-Eintrag mit "26" gewählt ist
+      const stageSel = document.getElementById('stageBackdropSelect');
+      if (stageSel && stageSel.value && stageSel.value.startsWith('custom:')) {
+        const opt = stageSel.selectedOptions && stageSel.selectedOptions[0];
+        if (opt && /26/.test(opt.textContent || '')) {
+          return stageSel.value;
+        }
+      }
+
+      // 3. Falls customBackdrops nach Upload-Reihenfolge indexiert sind (Bild 26)
       if (customBackdrops.length >= 26) {
         return 'custom:' + customBackdrops[25].id;
       }
 
-      const stageBg = document.getElementById('stageBackdropSelect')?.value;
-      if (stageBg) return stageBg;
+      // 4. Falls im stageBackdropSelect ein eigenes Bild aktiv ist, dieses nehmen (nie "forest" erzwingen)
+      if (stageSel && stageSel.value && stageSel.value.startsWith('custom:')) {
+        return stageSel.value;
+      }
 
-      if (customBackdrops.length > 0) return 'custom:' + customBackdrops[0].id;
-      return 'forest';
+      if (customBackdrops.length > 0) {
+        return 'custom:' + customBackdrops[0].id;
+      }
+
+      return stageSel?.value || 'clean';
     }
 
     function buildCompositeOnBackdrop(wichtelSource, backdropType, templateId = null) {
@@ -1732,7 +1753,7 @@
         const dlBtn = document.getElementById('btnDownloadOwnDevice');
         const dlHint = document.getElementById('deviceDownloadHint');
         if (dlBtn) dlBtn.disabled = false;
-        if (dlHint) dlHint.textContent = `Bereit: Dein Wichtel „${kuerzel}“ kann jetzt mit Bild 26 heruntergeladen werden.`;
+        if (dlHint) dlHint.textContent = `Bereit: Dein Wichtel „${kuerzel}“ kann jetzt mit „Eigenes Bild: 26“ heruntergeladen werden.`;
 
         showToast(`Wichtel für „${kuerzel}“ erfolgreich gespeichert!`);
         document.getElementById('inputKuerzel').value = '';
@@ -1770,7 +1791,7 @@
         const compositeCanvas = buildCompositeOnBackdrop(wichtelImg, backdropType, lastSavedOwnCreation.templateId);
         const compositeBlob = await canvasToBlobAsync(compositeCanvas);
         await saveBlobToDevice(compositeBlob, fileName);
-        showToast(`Wichtel „${lastSavedOwnCreation.kuerzel}“ mit Bild 26 heruntergeladen.`);
+        showToast(`Wichtel „${lastSavedOwnCreation.kuerzel}“ mit Kulisse „Eigenes Bild: 26“ heruntergeladen.`);
       } catch (err) {
         console.error(err);
         showToast('Download fehlgeschlagen.');
