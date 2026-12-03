@@ -802,7 +802,7 @@
             <div class="control-group">
               <label for="customBgInput">Eigenes Hintergrundbild hochladen (erscheint oben im Menü)</label>
               <input type="file" id="customBgInput" accept="image/*" onchange="handleCustomBackdropUpload(event)" style="font-size: 0.85rem;">
-              <div id="customBgName" class="hint-text">Noch kein eigenes Bild hochgeladen.</div>
+              <div id="customBgName" class="hint-text">Kulisse 26 bereit.</div>
             </div>
 
             <div class="control-group">
@@ -1017,6 +1017,10 @@
     const DEFAULT_OVAL = { x: 450, y: 340, rx: 85, ry: 135, rot: 0, ear: 18, jaw: 58 };
     const CUSTOM_BG_STORAGE_KEY = 'wichtel_custom_backdrops_v1';
     const STAGE_CFG_STORAGE_KEY = 'wichtel_template_stage_configs_v1';
+    const PRESET_BACKDROP_26_ID = 'preset_26';
+    const PRESET_BACKDROP_26_NAME = '26';
+    // Optional: Base64-Data-URL der komprimierten 26.jpg hier eintragen, damit sie ohne Upload sofort fest im Code liegt
+    const PRESET_BACKDROP_26_DATA_URL = '';
     const BUILTIN_BACKDROPS = [
       { value: 'forest', label: 'Verschneiter Tannenwald (Nacht)' },
       { value: 'workshop', label: 'Gemütliche Wichtelwerkstatt' },
@@ -1058,7 +1062,7 @@
       mirror: false
     };
 
-    // Custom Backdrops State: { id, name, dataUrl, img }
+    // Custom Backdrops State: { id, name, dataUrl, img, preset }
     let customBackdrops = [];
     let activeSingleBgCreation = null;
 
@@ -1641,8 +1645,8 @@
     // FERTIGEN WICHTEL SPEICHERN & DOWNLOAD AUF EIGENES GERÄT (BILD 26)
     // =========================================================================
     function getImage26BackdropValue() {
-      // 1. Explizit nach "Eigenes Bild: 26" oder "26" im Namen suchen
       const match26 = customBackdrops.find(b => {
+        if (b.id === PRESET_BACKDROP_26_ID) return true;
         const clean = String(b.name || '').trim();
         return clean === '26' ||
           clean === 'Eigenes Bild: 26' ||
@@ -1650,7 +1654,6 @@
       });
       if (match26) return 'custom:' + match26.id;
 
-      // 2. Falls im stageBackdropSelect bereits ein "custom:"-Eintrag mit "26" gewählt ist
       const stageSel = document.getElementById('stageBackdropSelect');
       if (stageSel && stageSel.value && stageSel.value.startsWith('custom:')) {
         const opt = stageSel.selectedOptions && stageSel.selectedOptions[0];
@@ -1659,12 +1662,10 @@
         }
       }
 
-      // 3. Falls customBackdrops nach Upload-Reihenfolge indexiert sind (Bild 26)
       if (customBackdrops.length >= 26) {
         return 'custom:' + customBackdrops[25].id;
       }
 
-      // 4. Falls im stageBackdropSelect ein eigenes Bild aktiv ist, dieses nehmen (nie "forest" erzwingen)
       if (stageSel && stageSel.value && stageSel.value.startsWith('custom:')) {
         return stageSel.value;
       }
@@ -2609,39 +2610,63 @@
     // =========================================================================
     // ADMIN: EIGENE HINTERGRÜNDE & GRUPPENBILD
     // =========================================================================
+    function createBackdropEntry(item) {
+      const img = new Image();
+      img.onload = () => {
+        if (!document.getElementById('adminTabGroup').classList.contains('hidden')) {
+          redrawGroupCanvas();
+        }
+        if (!document.getElementById('adminTabStage').classList.contains('hidden')) {
+          redrawStageKulisseCanvas();
+        }
+      };
+      img.src = item.dataUrl;
+      return {
+        id: item.id,
+        name: item.name,
+        dataUrl: item.dataUrl,
+        img,
+        preset: Boolean(item.preset)
+      };
+    }
+
+    function ensurePresetBackdrop26() {
+      if (!PRESET_BACKDROP_26_DATA_URL) return;
+      const exists = customBackdrops.some(b =>
+        b.id === PRESET_BACKDROP_26_ID || String(b.name || '').trim() === PRESET_BACKDROP_26_NAME
+      );
+      if (!exists) {
+        customBackdrops.unshift(createBackdropEntry({
+          id: PRESET_BACKDROP_26_ID,
+          name: PRESET_BACKDROP_26_NAME,
+          dataUrl: PRESET_BACKDROP_26_DATA_URL,
+          preset: true
+        }));
+      }
+    }
+
     function restoreCustomBackdrops() {
       try {
         const raw = localStorage.getItem(CUSTOM_BG_STORAGE_KEY);
-        if (!raw) {
-          populateBackdropDropdown();
-          return;
-        }
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          customBackdrops = parsed.map(item => {
-            const img = new Image();
-            img.onload = () => {
-              if (!document.getElementById('adminTabGroup').classList.contains('hidden')) {
-                redrawGroupCanvas();
-              }
-              if (!document.getElementById('adminTabStage').classList.contains('hidden')) {
-                redrawStageKulisseCanvas();
-              }
-            };
-            img.src = item.dataUrl;
-            return { id: item.id, name: item.name, dataUrl: item.dataUrl, img };
-          });
-          document.getElementById('customBgName').textContent = `${customBackdrops.length} eigenes Bild gespeichert.`;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            customBackdrops = parsed.map(item => createBackdropEntry(item));
+            document.getElementById('customBgName').textContent = `${customBackdrops.length} eigenes Bild gespeichert.`;
+          }
         }
       } catch (err) {
         console.warn('Eigene Hintergründe konnten nicht aus localStorage geladen werden:', err);
       }
+      ensurePresetBackdrop26();
       populateBackdropDropdown();
     }
 
     function persistCustomBackdrops() {
       try {
-        const slim = customBackdrops.map(b => ({ id: b.id, name: b.name, dataUrl: b.dataUrl }));
+        const slim = customBackdrops
+          .filter(b => !b.preset)
+          .map(b => ({ id: b.id, name: b.name, dataUrl: b.dataUrl }));
         localStorage.setItem(CUSTOM_BG_STORAGE_KEY, JSON.stringify(slim));
       } catch (err) {
         console.warn('Speicherlimit für eigene Hintergründe erreicht, bleibt für aktuelle Sitzung aktiv.');
@@ -2650,7 +2675,7 @@
 
     function fillBackdropSelectElement(sel, preferredValue = null) {
       if (!sel) return;
-      const prevVal = preferredValue || sel.value || 'forest';
+      const prevVal = preferredValue || sel.value || getImage26BackdropValue() || 'forest';
       sel.innerHTML = '';
 
       customBackdrops.forEach(bg => {
@@ -2675,9 +2700,9 @@
     }
 
     function populateBackdropDropdown(selectValue = null) {
-      fillBackdropSelectElement(document.getElementById('selectBackdrop'), selectValue);
-      const preferredStageBg = selectValue || getImage26BackdropValue();
-      fillBackdropSelectElement(document.getElementById('stageBackdropSelect'), preferredStageBg);
+      const target26 = getImage26BackdropValue();
+      fillBackdropSelectElement(document.getElementById('selectBackdrop'), selectValue || target26);
+      fillBackdropSelectElement(document.getElementById('stageBackdropSelect'), selectValue || target26);
     }
 
     function handleBackdropChange() {
@@ -2694,7 +2719,8 @@
         img.onload = () => {
           const cleanName = file.name.replace(/\.[^/.]+$/, '');
           const id = 'bg_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
-          customBackdrops.unshift({ id, name: cleanName, dataUrl, img });
+          customBackdrops = customBackdrops.filter(b => b.id !== id);
+          customBackdrops.unshift({ id, name: cleanName, dataUrl, img, preset: false });
           persistCustomBackdrops();
           populateBackdropDropdown('custom:' + id);
           document.getElementById('customBgName').textContent = `Aktiv im Menü: ${cleanName}`;
