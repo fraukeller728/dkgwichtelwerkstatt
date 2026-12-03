@@ -562,6 +562,54 @@
       cursor: grabbing;
     }
 
+    /* Tab 4: Template Stage Positioning */
+    .stage-tpl-selector {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+      gap: 8px;
+      max-height: 210px;
+      overflow-y: auto;
+      padding: 6px;
+      border: 1px solid var(--border-soft);
+      background: var(--bg);
+    }
+
+    .stage-tpl-thumb {
+      border: 1px solid var(--border-soft);
+      background: var(--surface);
+      padding: 4px;
+      aspect-ratio: 3/4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .stage-tpl-thumb.active {
+      border: 2px solid var(--pine);
+      background: #EAF2EE;
+    }
+
+    .stage-tpl-thumb img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      pointer-events: none;
+    }
+
+    canvas#stageKulisseCanvas {
+      width: 100%;
+      height: auto;
+      display: block;
+      background: #FFF;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    canvas#stageKulisseCanvas.dragging {
+      cursor: grabbing;
+    }
+
     /* Modal */
     .modal-backdrop {
       position: fixed;
@@ -717,6 +765,7 @@
       <div class="admin-tabs">
         <button class="tab-btn active" id="tabBtnCreations" onclick="switchAdminTab('creations')">Gespeicherte Wichtel (<span id="countCreations">0</span>)</button>
         <button class="tab-btn" id="tabBtnGroup" onclick="switchAdminTab('group')">Gruppenbild erstellen</button>
+        <button class="tab-btn" id="tabBtnStage" onclick="switchAdminTab('stage')">Wichtel auf Kulisse</button>
         <button class="tab-btn" id="tabBtnTemplates" onclick="switchAdminTab('templates')">Vorlagen verwalten (<span id="countTemplates">0</span>)</button>
       </div>
 
@@ -793,6 +842,58 @@
           <div class="group-preview-wrap">
             <canvas id="groupCanvas" width="1920" height="1080"></canvas>
             <p class="hint-text" style="color: #D4D4D4; margin-top: 8px;">Tipp: Einzelne Wichtel einfach mit Maus oder Finger packen und verschieben.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 4 (Reiter 3): Wichtel auf Kulisse (Bild 26) für Nutzer-Ansicht ausrichten -->
+      <div id="adminTabStage" class="hidden">
+        <div class="group-layout">
+          <div class="panel">
+            <h3>Standort auf Kulisse</h3>
+            <p class="hint-text" style="margin-bottom: 14px;">
+              Lege für jede hochgeladene Wichtel-Vorlage fest, wo sie auf deiner Kulisse (Bild 26) steht, damit sie beim Nutzer-Download nicht schwebt.
+            </p>
+
+            <div class="control-group">
+              <label for="stageBackdropSelect">Kulisse</label>
+              <select id="stageBackdropSelect" onchange="redrawStageKulisseCanvas()"></select>
+            </div>
+
+            <div class="control-group">
+              <label><span>Hochgeladene Wichtel-Vorlage</span><span id="stageSelectedTplName">-</span></label>
+              <div id="stageTemplateSelector" class="stage-tpl-selector">
+                <div class="hint-text" style="grid-column: 1/-1; margin: 4px;">Keine Vorlagen vorhanden.</div>
+              </div>
+            </div>
+
+            <div class="control-group">
+              <label><span>Größe auf Kulisse</span><span id="valStageScale">100%</span></label>
+              <input type="range" id="rangeStageScale" min="0.3" max="2.2" step="0.02" value="1" oninput="updateStageCfgFromControls()">
+            </div>
+
+            <div class="control-group">
+              <label><span>Position X</span><span id="valStageX">0 px</span></label>
+              <input type="range" id="rangeStageX" min="-300" max="1800" step="2" value="0" oninput="updateStageCfgFromControls()">
+            </div>
+
+            <div class="control-group">
+              <label><span>Position Y</span><span id="valStageY">0 px</span></label>
+              <input type="range" id="rangeStageY" min="-150" max="950" step="2" value="0" oninput="updateStageCfgFromControls()">
+            </div>
+
+            <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+              <button type="button" class="sm" style="flex: 1;" onclick="resetStageCfgForActiveTemplate()">Zentrieren</button>
+            </div>
+
+            <button type="button" class="primary" style="width: 100%;" onclick="saveStageCfgForActiveTemplate()">
+              Position für diese Vorlage speichern
+            </button>
+          </div>
+
+          <div class="group-preview-wrap">
+            <canvas id="stageKulisseCanvas" width="1920" height="1080"></canvas>
+            <p class="hint-text" style="color: #D4D4D4; margin-top: 8px;">Ziehe den Wichtel direkt mit Maus oder Finger an den gewünschten Platz auf der Kulisse.</p>
           </div>
         </div>
       </div>
@@ -915,6 +1016,7 @@
     const ADMIN_PASSWORD = 'klrwei';
     const DEFAULT_OVAL = { x: 450, y: 340, rx: 85, ry: 135, rot: 0, ear: 18, jaw: 58 };
     const CUSTOM_BG_STORAGE_KEY = 'wichtel_custom_backdrops_v1';
+    const STAGE_CFG_STORAGE_KEY = 'wichtel_template_stage_configs_v1';
     const BUILTIN_BACKDROPS = [
       { value: 'forest', label: 'Verschneiter Tannenwald (Nacht)' },
       { value: 'workshop', label: 'Gemütliche Wichtelwerkstatt' },
@@ -938,7 +1040,7 @@
     let faceImgObj = null;
     let isAdminAuthenticated = false;
     let mediaStream = null;
-    let lastSavedOwnCreation = null; // { kuerzel, dataUrl }
+    let lastSavedOwnCreation = null; // { kuerzel, templateId, dataUrl }
 
     // Calibration State
     let calibTemplate = null;
@@ -960,6 +1062,14 @@
     let customBackdrops = [];
     let activeSingleBgCreation = null;
 
+    // Template Stage Position Configs (templateId -> { x, y, scale })
+    let templateStageConfigs = {};
+    let activeStageTemplate = null;
+    let activeStageTplImg = null;
+    let activeStageRect = { x: 0, y: 0, w: 300, h: 400 };
+    let isStageDragging = false;
+    let stageDragOffset = { x: 0, y: 0 };
+
     // Group Photo Builder State
     let groupItems = []; // { id, kuerzel, img, x, y, drawW, drawH, included, itemScale, customMoved }
     let draggedGroupItem = null;
@@ -975,11 +1085,15 @@
     const calibCtx = calibCanvas.getContext('2d');
     const groupCanvas = document.getElementById('groupCanvas');
     const groupCtx = groupCanvas.getContext('2d');
+    const stageKulisseCanvas = document.getElementById('stageKulisseCanvas');
+    const stageKulisseCtx = stageKulisseCanvas.getContext('2d');
 
     window.addEventListener('DOMContentLoaded', () => {
       setupCanvasGestures();
       setupCalibDrag();
       setupGroupCanvasDrag();
+      setupStageKulisseDrag();
+      restoreLocalStageConfigs();
       restoreCustomBackdrops();
       drawEditor({ includeGuides: true });
       if (supabaseClient) {
@@ -992,6 +1106,54 @@
       t.textContent = msg;
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 4000);
+    }
+
+    function restoreLocalStageConfigs() {
+      try {
+        const raw = localStorage.getItem(STAGE_CFG_STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') {
+            templateStageConfigs = parsed;
+          }
+        }
+      } catch (err) {
+        console.warn('Lokale Kulissen-Positionen konnten nicht geladen werden:', err);
+      }
+    }
+
+    function persistLocalStageConfigs() {
+      try {
+        localStorage.setItem(STAGE_CFG_STORAGE_KEY, JSON.stringify(templateStageConfigs));
+      } catch (err) {
+        console.warn('Lokale Kulissen-Positionen konnten nicht gespeichert werden:', err);
+      }
+    }
+
+    function getStageConfigForTemplate(tplId, tplImg = null) {
+      const W = stageKulisseCanvas.width;
+      const H = stageKulisseCanvas.height;
+      const stored = tplId ? templateStageConfigs[String(tplId)] : null;
+
+      if (stored && typeof stored.x === 'number' && typeof stored.y === 'number') {
+        return {
+          x: stored.x,
+          y: stored.y,
+          scale: typeof stored.scale === 'number' ? stored.scale : 1.0
+        };
+      }
+
+      const refW = tplImg ? tplImg.width : 900;
+      const refH = tplImg ? tplImg.height : 1200;
+      const baseScale = Math.min((W * 0.45) / refW, (H * 0.72) / refH);
+      const drawW = refW * baseScale;
+      const drawH = refH * baseScale;
+
+      return {
+        x: Math.round((W - drawW) / 2),
+        y: Math.round((H - drawH) / 2 - 15),
+        scale: 1.0
+      };
     }
 
     function getTemplateOval(tpl) {
@@ -1074,8 +1236,20 @@
         console.error('Templates laden fehlgeschlagen:', tplErr);
       } else if (tplData) {
         templates = tplData;
+        templates.forEach(t => {
+          if (t.stage_config && typeof t.stage_config === 'object') {
+            templateStageConfigs[String(t.id)] = {
+              x: Number(t.stage_config.x) || 0,
+              y: Number(t.stage_config.y) || 0,
+              scale: Number(t.stage_config.scale) || 1.0
+            };
+          }
+        });
+        persistLocalStageConfigs();
+
         renderUserTemplates();
         renderAdminTemplates();
+        renderStageTemplateSelector();
         document.getElementById('countTemplates').textContent = templates.length;
 
         if (templates.length > 0 && !selectedTemplate) {
@@ -1086,6 +1260,10 @@
             selectedTemplate = updated;
             drawEditor({ includeGuides: true });
           }
+        }
+
+        if (templates.length > 0 && !activeStageTemplate) {
+          selectStageTemplate(templates[0].id);
         }
       }
 
@@ -1400,14 +1578,17 @@
       const match26 = customBackdrops.find(b => /\b26\b/.test(String(b.name || '')));
       if (match26) return 'custom:' + match26.id;
 
-      const selectedBg = document.getElementById('selectBackdrop')?.value;
-      if (selectedBg && selectedBg.startsWith('custom:')) return selectedBg;
+      const stageBg = document.getElementById('stageBackdropSelect')?.value;
+      if (stageBg && stageBg.startsWith('custom:')) return stageBg;
+
+      const groupBg = document.getElementById('selectBackdrop')?.value;
+      if (groupBg && groupBg.startsWith('custom:')) return groupBg;
 
       if (customBackdrops.length > 0) return 'custom:' + customBackdrops[0].id;
-      return selectedBg || 'forest';
+      return groupBg || 'forest';
     }
 
-    function buildCompositeOnBackdrop(wichtelSourceCanvas, backdropType) {
+    function buildCompositeOnBackdrop(wichtelSourceCanvas, backdropType, templateId = null) {
       const W = 1920;
       const H = 1080;
       const expCanvas = document.createElement('canvas');
@@ -1417,13 +1598,14 @@
 
       drawBackdrop(eCtx, W, H, backdropType);
 
-      const maxH = H * 0.72;
-      const maxW = W * 0.45;
-      const scale = Math.min(maxW / wichtelSourceCanvas.width, maxH / wichtelSourceCanvas.height);
+      const cfg = getStageConfigForTemplate(templateId, wichtelSourceCanvas);
+      const baseScale = Math.min((W * 0.45) / wichtelSourceCanvas.width, (H * 0.72) / wichtelSourceCanvas.height);
+      const scale = baseScale * (cfg.scale || 1.0);
       const drawW = wichtelSourceCanvas.width * scale;
       const drawH = wichtelSourceCanvas.height * scale;
-      const x = (W - drawW) / 2;
-      const y = (H - drawH) / 2 - 15;
+
+      const x = typeof cfg.x === 'number' ? cfg.x : (W - drawW) / 2;
+      const y = typeof cfg.y === 'number' ? cfg.y : (H - drawH) / 2 - 15;
 
       eCtx.drawImage(wichtelSourceCanvas, x, y, drawW, drawH);
       return expCanvas;
@@ -1476,6 +1658,7 @@
 
         lastSavedOwnCreation = {
           kuerzel: kuerzel,
+          templateId: selectedTemplate ? selectedTemplate.id : null,
           dataUrl: ownPngDataUrl
         };
 
@@ -1509,7 +1692,7 @@
 
       const wichtelImg = new Image();
       wichtelImg.onload = () => {
-        const composite = buildCompositeOnBackdrop(wichtelImg, backdropType);
+        const composite = buildCompositeOnBackdrop(wichtelImg, backdropType, lastSavedOwnCreation.templateId);
         const link = document.createElement('a');
         link.download = `Wichtel_${safeKuerzel}.png`;
         link.href = composite.toDataURL('image/png');
@@ -1557,7 +1740,7 @@
     }
 
     async function switchAdminTab(tab) {
-      ['creations', 'group', 'templates'].forEach(t => {
+      ['creations', 'group', 'stage', 'templates'].forEach(t => {
         document.getElementById('adminTab' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('hidden', t !== tab);
         document.getElementById('tabBtn' + t.charAt(0).toUpperCase() + t.slice(1)).classList.toggle('active', t === tab);
       });
@@ -1565,7 +1748,221 @@
         populateBackdropDropdown();
         await prepareGroupItems();
         redrawGroupCanvas();
+      } else if (tab === 'stage') {
+        populateBackdropDropdown();
+        renderStageTemplateSelector();
+        if (!activeStageTemplate && templates.length > 0) {
+          selectStageTemplate(templates[0].id);
+        } else {
+          syncStageControls();
+          redrawStageKulisseCanvas();
+        }
       }
+    }
+
+    // =========================================================================
+    // ADMIN: WICHTEL AUF KULISSE (BILD 26) FÜR NUTZER-ANSICHT AUSRICHTEN
+    // =========================================================================
+    function renderStageTemplateSelector() {
+      const box = document.getElementById('stageTemplateSelector');
+      if (!box) return;
+      if (!templates || templates.length === 0) {
+        box.innerHTML = '<div class="hint-text" style="grid-column: 1/-1; margin: 4px;">Keine Vorlagen vorhanden.</div>';
+        return;
+      }
+
+      box.innerHTML = '';
+      templates.forEach(tpl => {
+        const div = document.createElement('div');
+        div.className = 'stage-tpl-thumb' + (activeStageTemplate && String(activeStageTemplate.id) === String(tpl.id) ? ' active' : '');
+        div.title = tpl.name;
+        div.onclick = () => selectStageTemplate(tpl.id);
+        const img = document.createElement('img');
+        img.src = tpl.image_url;
+        img.alt = tpl.name;
+        div.appendChild(img);
+        box.appendChild(div);
+      });
+    }
+
+    function selectStageTemplate(tplId) {
+      const tpl = templates.find(t => String(t.id) === String(tplId));
+      if (!tpl) return;
+      activeStageTemplate = tpl;
+      document.getElementById('stageSelectedTplName').textContent = tpl.name;
+      renderStageTemplateSelector();
+
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        activeStageTplImg = img;
+        if (!templateStageConfigs[String(tpl.id)]) {
+          templateStageConfigs[String(tpl.id)] = getStageConfigForTemplate(tpl.id, img);
+        }
+        syncStageControls();
+        redrawStageKulisseCanvas();
+      };
+      img.src = tpl.image_url;
+    }
+
+    function syncStageControls() {
+      if (!activeStageTemplate) return;
+      const cfg = getStageConfigForTemplate(activeStageTemplate.id, activeStageTplImg);
+      const scalePct = Math.round((cfg.scale || 1.0) * 100);
+      const xVal = Math.round(cfg.x || 0);
+      const yVal = Math.round(cfg.y || 0);
+
+      document.getElementById('rangeStageScale').value = cfg.scale || 1.0;
+      document.getElementById('valStageScale').textContent = scalePct + '%';
+
+      document.getElementById('rangeStageX').value = xVal;
+      document.getElementById('valStageX').textContent = xVal + ' px';
+
+      document.getElementById('rangeStageY').value = yVal;
+      document.getElementById('valStageY').textContent = yVal + ' px';
+    }
+
+    function updateStageCfgFromControls() {
+      if (!activeStageTemplate) return;
+      const nextScale = parseFloat(document.getElementById('rangeStageScale').value);
+      const nextX = parseInt(document.getElementById('rangeStageX').value, 10);
+      const nextY = parseInt(document.getElementById('rangeStageY').value, 10);
+
+      templateStageConfigs[String(activeStageTemplate.id)] = {
+        x: nextX,
+        y: nextY,
+        scale: nextScale
+      };
+      syncStageControls();
+      redrawStageKulisseCanvas();
+    }
+
+    function resetStageCfgForActiveTemplate() {
+      if (!activeStageTemplate) return;
+      const W = stageKulisseCanvas.width;
+      const H = stageKulisseCanvas.height;
+      const refW = activeStageTplImg ? activeStageTplImg.width : 900;
+      const refH = activeStageTplImg ? activeStageTplImg.height : 1200;
+      const baseScale = Math.min((W * 0.45) / refW, (H * 0.72) / refH);
+      const drawW = refW * baseScale;
+      const drawH = refH * baseScale;
+
+      templateStageConfigs[String(activeStageTemplate.id)] = {
+        x: Math.round((W - drawW) / 2),
+        y: Math.round((H - drawH) / 2 - 15),
+        scale: 1.0
+      };
+      syncStageControls();
+      redrawStageKulisseCanvas();
+    }
+
+    function redrawStageKulisseCanvas() {
+      const W = stageKulisseCanvas.width;
+      const H = stageKulisseCanvas.height;
+      const backdropType = document.getElementById('stageBackdropSelect')?.value || getPreferredImage26BackdropValue();
+
+      drawBackdrop(stageKulisseCtx, W, H, backdropType);
+
+      if (!activeStageTemplate || !activeStageTplImg) return;
+
+      const cfg = getStageConfigForTemplate(activeStageTemplate.id, activeStageTplImg);
+      const baseScale = Math.min((W * 0.45) / activeStageTplImg.width, (H * 0.72) / activeStageTplImg.height);
+      const scale = baseScale * (cfg.scale || 1.0);
+      const drawW = activeStageTplImg.width * scale;
+      const drawH = activeStageTplImg.height * scale;
+      const x = cfg.x;
+      const y = cfg.y;
+
+      activeStageRect = { x, y, w: drawW, h: drawH };
+
+      stageKulisseCtx.drawImage(activeStageTplImg, x, y, drawW, drawH);
+
+      stageKulisseCtx.save();
+      stageKulisseCtx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      stageKulisseCtx.lineWidth = 3;
+      stageKulisseCtx.setLineDash([10, 8]);
+      stageKulisseCtx.strokeRect(x, y, drawW, drawH);
+      stageKulisseCtx.restore();
+    }
+
+    function setupStageKulisseDrag() {
+      const toStageCoord = (e) => {
+        const rect = stageKulisseCanvas.getBoundingClientRect();
+        return {
+          x: ((e.clientX - rect.left) / rect.width) * stageKulisseCanvas.width,
+          y: ((e.clientY - rect.top) / rect.height) * stageKulisseCanvas.height
+        };
+      };
+
+      stageKulisseCanvas.addEventListener('pointerdown', (e) => {
+        if (!activeStageTemplate || !activeStageTplImg) return;
+        const pt = toStageCoord(e);
+        if (
+          pt.x >= activeStageRect.x &&
+          pt.x <= activeStageRect.x + activeStageRect.w &&
+          pt.y >= activeStageRect.y &&
+          pt.y <= activeStageRect.y + activeStageRect.h
+        ) {
+          stageKulisseCanvas.setPointerCapture(e.pointerId);
+          isStageDragging = true;
+          stageDragOffset = { x: pt.x - activeStageRect.x, y: pt.y - activeStageRect.y };
+          stageKulisseCanvas.classList.add('dragging');
+        }
+      });
+
+      stageKulisseCanvas.addEventListener('pointermove', (e) => {
+        if (!isStageDragging || !activeStageTemplate) return;
+        e.preventDefault();
+        const pt = toStageCoord(e);
+        const nextX = Math.max(-300, Math.min(1800, Math.round(pt.x - stageDragOffset.x)));
+        const nextY = Math.max(-150, Math.min(950, Math.round(pt.y - stageDragOffset.y)));
+
+        const prev = getStageConfigForTemplate(activeStageTemplate.id, activeStageTplImg);
+        templateStageConfigs[String(activeStageTemplate.id)] = {
+          x: nextX,
+          y: nextY,
+          scale: prev.scale || 1.0
+        };
+        syncStageControls();
+        redrawStageKulisseCanvas();
+      });
+
+      const stopStageDrag = () => {
+        if (isStageDragging) {
+          isStageDragging = false;
+          stageKulisseCanvas.classList.remove('dragging');
+        }
+      };
+
+      stageKulisseCanvas.addEventListener('pointerup', stopStageDrag);
+      stageKulisseCanvas.addEventListener('pointercancel', stopStageDrag);
+    }
+
+    async function saveStageCfgForActiveTemplate() {
+      if (!activeStageTemplate) {
+        showToast('Bitte wähle zuerst eine Wichtel-Vorlage aus.');
+        return;
+      }
+
+      const cfg = getStageConfigForTemplate(activeStageTemplate.id, activeStageTplImg);
+      templateStageConfigs[String(activeStageTemplate.id)] = { ...cfg };
+      persistLocalStageConfigs();
+
+      if (supabaseClient) {
+        const { error } = await supabaseClient
+          .from('elf_templates')
+          .update({ stage_config: { ...cfg } })
+          .eq('id', activeStageTemplate.id);
+
+        if (error) {
+          console.warn('stage_config DB-Update Hinweis:', error.message);
+          showToast(`Position für „${activeStageTemplate.name}“ lokal gespeichert.`);
+          return;
+        }
+      }
+
+      activeStageTemplate.stage_config = { ...cfg };
+      showToast(`Position für „${activeStageTemplate.name}“ gespeichert!`);
     }
 
     // =========================================================================
@@ -1931,6 +2328,10 @@
       if (calibTemplate && calibTemplate.id === id) {
         closeCalibPanel();
       }
+      if (activeStageTemplate && String(activeStageTemplate.id) === String(id)) {
+        activeStageTemplate = null;
+        activeStageTplImg = null;
+      }
       showToast('Vorlage gelöscht.');
       loadAllData();
     }
@@ -2019,26 +2420,18 @@
 
       try {
         const wichtelImg = await loadImageFromUrl(cr.image_url);
-        const W = 1920;
-        const H = 1080;
-        const expCanvas = document.createElement('canvas');
-        expCanvas.width = W;
-        expCanvas.height = H;
+        const expCanvas = buildCompositeOnBackdrop(wichtelImg, backdropType, cr.template_id);
         const eCtx = expCanvas.getContext('2d');
 
-        drawBackdrop(eCtx, W, H, backdropType);
-
-        const maxH = H * 0.72;
-        const maxW = W * 0.45;
-        const scale = Math.min(maxW / wichtelImg.width, maxH / wichtelImg.height);
-        const drawW = wichtelImg.width * scale;
-        const drawH = wichtelImg.height * scale;
-        const x = (W - drawW) / 2;
-        const y = (H - drawH) / 2 - 15;
-
-        eCtx.drawImage(wichtelImg, x, y, drawW, drawH);
-
         if (showKuerzel) {
+          const cfg = getStageConfigForTemplate(cr.template_id, wichtelImg);
+          const baseScale = Math.min((1920 * 0.45) / wichtelImg.width, (1080 * 0.72) / wichtelImg.height);
+          const scale = baseScale * (cfg.scale || 1.0);
+          const drawW = wichtelImg.width * scale;
+          const drawH = wichtelImg.height * scale;
+          const x = typeof cfg.x === 'number' ? cfg.x : (1920 - drawW) / 2;
+          const y = typeof cfg.y === 'number' ? cfg.y : (1080 - drawH) / 2 - 15;
+
           const centerX = x + drawW / 2;
           const baseY = y + drawH;
           const badgeH = 44;
@@ -2135,6 +2528,9 @@
               if (!document.getElementById('adminTabGroup').classList.contains('hidden')) {
                 redrawGroupCanvas();
               }
+              if (!document.getElementById('adminTabStage').classList.contains('hidden')) {
+                redrawStageKulisseCanvas();
+              }
             };
             img.src = item.dataUrl;
             return { id: item.id, name: item.name, dataUrl: item.dataUrl, img };
@@ -2156,9 +2552,9 @@
       }
     }
 
-    function populateBackdropDropdown(selectValue = null) {
-      const sel = document.getElementById('selectBackdrop');
-      const prevVal = selectValue || sel.value || 'forest';
+    function fillBackdropSelectElement(sel, preferredValue = null) {
+      if (!sel) return;
+      const prevVal = preferredValue || sel.value || 'forest';
       sel.innerHTML = '';
 
       customBackdrops.forEach(bg => {
@@ -2182,6 +2578,12 @@
       }
     }
 
+    function populateBackdropDropdown(selectValue = null) {
+      fillBackdropSelectElement(document.getElementById('selectBackdrop'), selectValue);
+      const preferredStageBg = selectValue || getPreferredImage26BackdropValue();
+      fillBackdropSelectElement(document.getElementById('stageBackdropSelect'), preferredStageBg);
+    }
+
     function handleBackdropChange() {
       redrawGroupCanvas();
     }
@@ -2202,6 +2604,7 @@
           document.getElementById('customBgName').textContent = `Aktiv im Menü: ${cleanName}`;
           e.target.value = '';
           redrawGroupCanvas();
+          redrawStageKulisseCanvas();
           showToast(`Hintergrund „${cleanName}“ ins Menü eingefügt.`);
         };
         img.src = dataUrl;
