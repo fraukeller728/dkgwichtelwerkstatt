@@ -660,15 +660,31 @@
         <hr style="border: 0; border-top: 1px solid var(--border-soft); margin: 18px 0;">
 
         <span class="step-label">Schritt 3</span>
-        <h2>Kürzel &amp; Speichern</h2>
+        <h2>Kürzel, Kulisse &amp; Speichern</h2>
         <div class="control-group">
-          <label for="inputKuerzel">Dein Kürzel (Pflichtfeld)</label>
+          <label for="inputKuerzel">Dein Kürzel (für Gruppenbild Pflichtfeld)</label>
           <input type="text" id="inputKuerzel" placeholder="z. B. LK oder Max M." maxlength="15">
         </div>
 
-        <button type="button" id="btnSaveCreation" class="primary" style="width: 100%; padding: 14px;" onclick="saveCreation()">
-          Fertigen Wichtel speichern
-        </button>
+        <div class="control-group">
+          <label for="userBackdropSelect">Kulisse für deinen eigenen Download</label>
+          <select id="userBackdropSelect"></select>
+        </div>
+
+        <div class="control-group" style="display: flex; align-items: center; gap: 10px;">
+          <input type="checkbox" id="chkUserDownloadKuerzel" checked style="width: 18px; height: 18px;">
+          <label for="chkUserDownloadKuerzel" style="margin: 0; cursor: pointer;">Kürzel beim eigenen Download anzeigen</label>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <button type="button" onclick="downloadOwnWichtelWithBackdrop()" style="width: 100%; padding: 12px;">
+            Auf Gerät speichern (PNG mit Kulisse)
+          </button>
+
+          <button type="button" id="btnSaveCreation" class="primary" style="width: 100%; padding: 14px;" onclick="saveCreation()">
+            Für Gruppenbild speichern
+          </button>
+        </div>
       </div>
     </section>
 
@@ -1361,8 +1377,74 @@
     }
 
     // =========================================================================
-    // FERTIGEN WICHTEL SPEICHERN
+    // EIGENER DOWNLOAD MIT KULISSE (USER-ANSICHT) & SUPABASE-SPEICHERUNG
     // =========================================================================
+    function renderWichtelOnBackdropCanvas(wichtelSourceCanvas, backdropType, kuerzelText = '', showKuerzel = false) {
+      const W = 1920;
+      const H = 1080;
+      const expCanvas = document.createElement('canvas');
+      expCanvas.width = W;
+      expCanvas.height = H;
+      const eCtx = expCanvas.getContext('2d');
+
+      drawBackdrop(eCtx, W, H, backdropType);
+
+      const maxH = H * 0.72;
+      const maxW = W * 0.45;
+      const scale = Math.min(maxW / wichtelSourceCanvas.width, maxH / wichtelSourceCanvas.height);
+      const drawW = wichtelSourceCanvas.width * scale;
+      const drawH = wichtelSourceCanvas.height * scale;
+      const x = (W - drawW) / 2;
+      const y = (H - drawH) / 2 - 15;
+
+      eCtx.drawImage(wichtelSourceCanvas, x, y, drawW, drawH);
+
+      if (showKuerzel && kuerzelText) {
+        const centerX = x + drawW / 2;
+        const baseY = y + drawH;
+        const badgeH = 44;
+        eCtx.save();
+        eCtx.font = '700 28px "Plus Jakarta Sans", sans-serif';
+        const textW = Math.max(120, Math.min(drawW + 24, eCtx.measureText(kuerzelText).width + 32));
+        eCtx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        eCtx.fillRect(centerX - textW / 2, baseY + 10, textW, badgeH);
+        eCtx.strokeStyle = '#18221D';
+        eCtx.lineWidth = 2;
+        eCtx.strokeRect(centerX - textW / 2, baseY + 10, textW, badgeH);
+
+        eCtx.fillStyle = '#18221D';
+        eCtx.textAlign = 'center';
+        eCtx.fillText(kuerzelText, centerX, baseY + 10 + badgeH * 0.72, textW - 12);
+        eCtx.restore();
+      }
+
+      return expCanvas;
+    }
+
+    function downloadOwnWichtelWithBackdrop() {
+      if (!faceImgObj && !templateImgObj) {
+        showToast('Bitte wähle zuerst eine Vorlage oder nimm ein Gesicht auf.');
+        return;
+      }
+
+      const kuerzel = document.getElementById('inputKuerzel').value.trim();
+      const backdropType = document.getElementById('userBackdropSelect').value || 'forest';
+      const showKuerzel = document.getElementById('chkUserDownloadKuerzel').checked;
+
+      drawEditor({ includeGuides: false });
+      const exported = renderWichtelOnBackdropCanvas(editorCanvas, backdropType, kuerzel, showKuerzel);
+      drawEditor({ includeGuides: true });
+
+      const safeKuerzel = (kuerzel || 'Mein_Wichtel').replace(/[^a-zA-Z0-9_-]/g, '_');
+      const safeBg = backdropType.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const link = document.createElement('a');
+      link.download = `Wichtel_${safeKuerzel}_${safeBg}.png`;
+      link.href = exported.toDataURL('image/png');
+      link.click();
+
+      showToast('Dein Wichtel mit Kulisse wurde auf dein Gerät heruntergeladen!');
+    }
+
     async function saveCreation() {
       if (!supabaseClient) {
         showToast('Bitte zuerst Supabase konfigurieren.');
@@ -1407,7 +1489,7 @@
 
         if (dbErr) throw dbErr;
 
-        showToast(`Wichtel für „${kuerzel}“ erfolgreich gespeichert!`);
+        showToast(`Wichtel für „${kuerzel}“ für das Gruppenbild gespeichert!`);
         document.getElementById('inputKuerzel').value = '';
         faceImgObj = null;
         drawEditor({ includeGuides: true });
@@ -1417,7 +1499,7 @@
         showToast('Fehler beim Speichern: ' + err.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = 'Fertigen Wichtel speichern';
+        btn.textContent = 'Für Gruppenbild speichern';
       }
     }
 
@@ -1874,26 +1956,7 @@
       document.getElementById('bgModalTitle').textContent = `Wichtel: ${cr.kuerzel}`;
 
       const sel = document.getElementById('singleBgSelect');
-      sel.innerHTML = '';
-
-      customBackdrops.forEach(bg => {
-        const opt = document.createElement('option');
-        opt.value = 'custom:' + bg.id;
-        opt.textContent = 'Eigenes Bild: ' + bg.name;
-        sel.appendChild(opt);
-      });
-
-      BUILTIN_BACKDROPS.forEach(bg => {
-        const opt = document.createElement('option');
-        opt.value = bg.value;
-        opt.textContent = bg.label;
-        sel.appendChild(opt);
-      });
-
-      const currentGroupBg = document.getElementById('selectBackdrop').value;
-      if (Array.from(sel.options).some(o => o.value === currentGroupBg)) {
-        sel.value = currentGroupBg;
-      }
+      populateSelectWithBackdrops(sel, document.getElementById('selectBackdrop').value);
 
       document.getElementById('creationBgModal').classList.remove('hidden');
     }
@@ -1921,49 +1984,13 @@
 
       try {
         const wichtelImg = await loadImageFromUrl(cr.image_url);
-        const W = 1920;
-        const H = 1080;
-        const expCanvas = document.createElement('canvas');
-        expCanvas.width = W;
-        expCanvas.height = H;
-        const eCtx = expCanvas.getContext('2d');
-
-        drawBackdrop(eCtx, W, H, backdropType);
-
-        const maxH = H * 0.72;
-        const maxW = W * 0.45;
-        const scale = Math.min(maxW / wichtelImg.width, maxH / wichtelImg.height);
-        const drawW = wichtelImg.width * scale;
-        const drawH = wichtelImg.height * scale;
-        const x = (W - drawW) / 2;
-        const y = (H - drawH) / 2 - 15;
-
-        eCtx.drawImage(wichtelImg, x, y, drawW, drawH);
-
-        if (showKuerzel) {
-          const centerX = x + drawW / 2;
-          const baseY = y + drawH;
-          const badgeH = 44;
-          eCtx.save();
-          eCtx.font = '700 28px "Plus Jakarta Sans", sans-serif';
-          const textW = Math.max(120, Math.min(drawW + 24, eCtx.measureText(cr.kuerzel).width + 32));
-          eCtx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-          eCtx.fillRect(centerX - textW / 2, baseY + 10, textW, badgeH);
-          eCtx.strokeStyle = '#18221D';
-          eCtx.lineWidth = 2;
-          eCtx.strokeRect(centerX - textW / 2, baseY + 10, textW, badgeH);
-
-          eCtx.fillStyle = '#18221D';
-          eCtx.textAlign = 'center';
-          eCtx.fillText(cr.kuerzel, centerX, baseY + 10 + badgeH * 0.72, textW - 12);
-          eCtx.restore();
-        }
+        const exported = renderWichtelOnBackdropCanvas(wichtelImg, backdropType, cr.kuerzel, showKuerzel);
 
         const safeKuerzel = String(cr.kuerzel || 'Wichtel').replace(/[^a-zA-Z0-9_-]/g, '_');
         const safeBg = backdropType.replace(/[^a-zA-Z0-9_-]/g, '_');
         const link = document.createElement('a');
         link.download = `Wichtel_${safeKuerzel}_${safeBg}.png`;
-        link.href = expCanvas.toDataURL('image/png');
+        link.href = exported.toDataURL('image/png');
         link.click();
 
         showToast(`Wichtel „${cr.kuerzel}“ mit Kulisse heruntergeladen.`);
@@ -2058,9 +2085,9 @@
       }
     }
 
-    function populateBackdropDropdown(selectValue = null) {
-      const sel = document.getElementById('selectBackdrop');
-      const prevVal = selectValue || sel.value || 'forest';
+    function populateSelectWithBackdrops(sel, preferredValue = null) {
+      if (!sel) return;
+      const prevVal = preferredValue || sel.value || 'forest';
       sel.innerHTML = '';
 
       customBackdrops.forEach(bg => {
@@ -2082,6 +2109,11 @@
       } else if (sel.options.length > 0) {
         sel.value = sel.options[0].value;
       }
+    }
+
+    function populateBackdropDropdown(selectValue = null) {
+      populateSelectWithBackdrops(document.getElementById('selectBackdrop'), selectValue);
+      populateSelectWithBackdrops(document.getElementById('userBackdropSelect'), selectValue);
     }
 
     function handleBackdropChange() {
